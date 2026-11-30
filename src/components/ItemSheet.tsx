@@ -1,0 +1,189 @@
+import { motion } from 'framer-motion'
+import { Check, MapPin, RotateCcw, StickyNote, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { tap } from '../lib/haptics'
+import { CATEGORIES, type CategoryId, type Item } from '../lib/types'
+import { Sheet } from './Sheet'
+
+interface Props {
+  open: boolean
+  editing: Item | null
+  onClose: () => void
+  onSave: (data: { title: string; category: CategoryId; note?: string; location?: string }) => void
+  onDelete: (id: string) => void
+  onToggleDone: (id: string) => void
+}
+
+export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDone }: Props) {
+  const [title, setTitle] = useState('')
+  const [category, setCategory] = useState<CategoryId>('place')
+  const [location, setLocation] = useState('')
+  const [note, setNote] = useState('')
+  const [shake, setShake] = useState(0)
+  const titleRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    setTitle(editing?.title ?? '')
+    setCategory(editing?.category ?? 'place')
+    setLocation(editing?.location ?? '')
+    setNote(editing?.note ?? '')
+    if (!editing) {
+      const t = setTimeout(() => titleRef.current?.focus(), 380)
+      return () => clearTimeout(t)
+    }
+  }, [open, editing])
+
+  const submit = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (!title.trim()) {
+      setShake((s) => s + 1)
+      titleRef.current?.focus()
+      return
+    }
+    onSave({
+      title: title.trim(),
+      category,
+      location: location.trim() || undefined,
+      note: note.trim() || undefined,
+    })
+  }
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-[26px] font-bold tracking-tight">
+            {editing ? 'Edit ' : 'New '}
+            <span className="font-serif text-[30px] font-normal italic text-accent">spot</span>
+          </h2>
+          {editing && (
+            <span className="text-xs font-medium text-ink-3">
+              Added {new Date(editing.createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+            </span>
+          )}
+        </div>
+      }
+    >
+      <form onSubmit={submit} className="flex flex-col gap-5 pt-2 pb-2">
+        <motion.div
+          key={shake}
+          animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}}
+          transition={{ duration: 0.4 }}
+        >
+          <input
+            ref={titleRef}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Where do you want to go?"
+            className="field text-[17px] font-semibold"
+            enterKeyHint="next"
+            maxLength={80}
+          />
+        </motion.div>
+
+        <div>
+          <Label>Category</Label>
+          <div className="grid grid-cols-3 gap-2">
+            {CATEGORIES.map((c) => {
+              const active = c.id === category
+              return (
+                <motion.button
+                  type="button"
+                  key={c.id}
+                  whileTap={{ scale: 0.94 }}
+                  onClick={() => {
+                    tap()
+                    setCategory(c.id)
+                  }}
+                  className="relative flex flex-col items-center gap-1 rounded-2xl border-[1.5px] px-2 py-3 text-[13px] font-semibold transition-colors"
+                  style={{
+                    background: active ? c.tint : 'white',
+                    borderColor: active ? c.ink : 'var(--color-line)',
+                    color: active ? c.ink : 'var(--color-ink-2)',
+                  }}
+                >
+                  <motion.span
+                    className="text-2xl leading-none"
+                    animate={{ scale: active ? 1.15 : 1, rotate: active ? [0, -12, 8, 0] : 0 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+                  >
+                    {c.emoji}
+                  </motion.span>
+                  {c.label}
+                </motion.button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div>
+          <Label>Location</Label>
+          <div className="relative">
+            <MapPin className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" />
+            <input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="Area, address or city (optional)"
+              className="field pl-11"
+              maxLength={120}
+            />
+          </div>
+        </div>
+
+        <div>
+          <Label>Notes</Label>
+          <div className="relative">
+            <StickyNote className="pointer-events-none absolute top-4 left-4 size-[18px] text-ink-3" />
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Try the cold brew, go at sunset…"
+              rows={2}
+              className="field resize-none pl-11"
+              maxLength={240}
+            />
+          </div>
+        </div>
+
+        <motion.button
+          type="submit"
+          whileTap={{ scale: 0.97 }}
+          className="mt-1 flex h-14 items-center justify-center gap-2 rounded-2xl bg-ink text-[16px] font-bold text-paper shadow-lg shadow-ink/20"
+        >
+          <Check className="size-5" strokeWidth={2.6} />
+          {editing ? 'Save changes' : 'Add to list'}
+        </motion.button>
+
+        {editing && (
+          <div className="grid grid-cols-2 gap-2">
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={() => onToggleDone(editing.id)}
+              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-semibold text-ink-2 card-shadow"
+            >
+              {editing.done ? <RotateCcw className="size-4" /> : <Check className="size-4" />}
+              {editing.done ? 'Back to list' : 'Been there'}
+            </motion.button>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.97 }}
+              onClick={() => onDelete(editing.id)}
+              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-red-50 text-sm font-semibold text-red-600"
+            >
+              <Trash2 className="size-4" />
+              Delete
+            </motion.button>
+          </div>
+        )}
+      </form>
+    </Sheet>
+  )
+}
+
+function Label({ children }: { children: React.ReactNode }) {
+  return <div className="mb-2 px-1 text-[12px] font-bold tracking-[0.08em] text-ink-3 uppercase">{children}</div>
+}

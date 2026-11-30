@@ -1,0 +1,139 @@
+import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion'
+import { Check, MapPin, Trash2 } from 'lucide-react'
+import { forwardRef } from 'react'
+import { success, thud } from '../lib/haptics'
+import { catOf, type Item } from '../lib/types'
+
+interface Props {
+  item: Item
+  index: number
+  onOpen: () => void
+  onToggle: () => void
+  onDelete: () => void
+}
+
+const THRESHOLD = 96
+
+export const ItemCard = forwardRef<HTMLLIElement, Props>(function ItemCard(
+  { item, index, onOpen, onToggle, onDelete },
+  ref,
+) {
+  const c = catOf(item.category)
+  const x = useMotionValue(0)
+  const delOpacity = useTransform(x, [-THRESHOLD, -24], [1, 0])
+  const delScale = useTransform(x, [-THRESHOLD * 1.4, -THRESHOLD, -24], [1.15, 1, 0.6])
+  const doneOpacity = useTransform(x, [24, THRESHOLD], [0, 1])
+  const doneScale = useTransform(x, [24, THRESHOLD, THRESHOLD * 1.4], [0.6, 1, 1.15])
+
+  const onDragEnd = (_: unknown, info: PanInfo) => {
+    if (info.offset.x < -THRESHOLD) {
+      thud()
+      animate(x, -500, { duration: 0.2 }).then(onDelete)
+    } else if (info.offset.x > THRESHOLD) {
+      success()
+      animate(x, 0, { type: 'spring', stiffness: 500, damping: 35 })
+      onToggle()
+    }
+  }
+
+  return (
+    <motion.li
+      ref={ref}
+      layout
+      initial={{ opacity: 0, y: 16, scale: 0.98 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.2 } }}
+      transition={{ type: 'spring', stiffness: 380, damping: 32, delay: Math.min(index * 0.035, 0.3) }}
+      className="relative list-none"
+    >
+      {/* swipe backgrounds */}
+      <div className="absolute inset-0 flex items-center justify-between overflow-hidden rounded-[22px] px-6">
+        <motion.div style={{ opacity: doneOpacity, scale: doneScale }} className="flex items-center gap-2 text-emerald-600">
+          <Check className="size-5" strokeWidth={2.8} />
+          <span className="text-sm font-bold">{item.done ? 'Undo' : 'Been there'}</span>
+        </motion.div>
+        <motion.div style={{ opacity: delOpacity, scale: delScale }} className="flex items-center gap-2 text-red-500">
+          <span className="text-sm font-bold">Delete</span>
+          <Trash2 className="size-5" strokeWidth={2.4} />
+        </motion.div>
+      </div>
+
+      <motion.div
+        style={{ x }}
+        drag="x"
+        dragDirectionLock
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.55}
+        dragSnapToOrigin={false}
+        onDragEnd={onDragEnd}
+        onTap={onOpen}
+        whileTap={{ scale: 0.985 }}
+        className="relative flex cursor-pointer items-center gap-3.5 rounded-[22px] bg-white p-3.5 pr-3 card-shadow"
+      >
+        <div
+          className="grid size-12 shrink-0 place-items-center rounded-2xl text-[22px]"
+          style={{ background: c.tint, filter: item.done ? 'grayscale(0.7)' : undefined }}
+        >
+          {c.emoji}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div
+            className={`truncate text-[15.5px] font-bold tracking-tight ${item.done ? 'text-ink-3 line-through decoration-2' : ''}`}
+          >
+            {item.title}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1 truncate text-[13px] text-ink-2">
+            {item.location ? (
+              <>
+                <MapPin className="size-3.5 shrink-0 text-ink-3" />
+                <span className="truncate">{item.location}</span>
+              </>
+            ) : item.note ? (
+              <span className="truncate">{item.note}</span>
+            ) : (
+              <span style={{ color: c.ink }} className="font-semibold">
+                {c.label}
+              </span>
+            )}
+          </div>
+        </div>
+        <CheckButton done={item.done} onToggle={onToggle} />
+      </motion.div>
+    </motion.li>
+  )
+})
+
+function CheckButton({ done, onToggle }: { done: boolean; onToggle: () => void }) {
+  return (
+    <motion.button
+      aria-label={done ? 'Mark as not visited' : 'Mark as visited'}
+      onTap={(e) => {
+        e.stopPropagation()
+        if (!done) success()
+        onToggle()
+      }}
+      onPointerDownCapture={(e) => e.stopPropagation()}
+      whileTap={{ scale: 0.85 }}
+      className="grid size-10 shrink-0 place-items-center"
+    >
+      <motion.div
+        className="grid size-7 place-items-center rounded-full border-2"
+        animate={{
+          backgroundColor: done ? '#10b981' : 'rgba(255,255,255,0)',
+          borderColor: done ? '#10b981' : '#d6cfc5',
+          scale: done ? [1, 1.25, 1] : 1,
+        }}
+        transition={{ duration: 0.35 }}
+      >
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="white" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round">
+          <motion.path
+            d="M5 12.5l4.5 4.5L19 7.5"
+            initial={false}
+            animate={{ pathLength: done ? 1 : 0 }}
+            transition={{ duration: 0.3, delay: done ? 0.08 : 0 }}
+          />
+        </svg>
+      </motion.div>
+    </motion.button>
+  )
+}
