@@ -1,90 +1,307 @@
+import { App as CapApp } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
+import { Preferences } from '@capacitor/preferences'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { loadArray, loadObject, save } from './storage'
 import { reschedule } from './notify'
-import { DEFAULT_SETTINGS, type Item, type Settings } from './types'
+import { loadArray, loadObject, save } from './storage'
+import { supabase } from './supabase'
+import { DEFAULT_SETTINGS, type BuddyRow, type CategoryId, type Item, type Profile, type Settings } from './types'
 import { cycleAnchor, dateKey, pickItems, picksFor, type Overrides } from './weekend'
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
 
-export function useStore() {
+interface ItemRow {
+  id: string
+  owner: string
+  title: string
+  category: string
+  note: string | null
+  location: string | null
+  done: boolean
+  done_by: string | null
+  done_at: string | null
+  created_at: string
+}
+
+const fromRow = (r: ItemRow): Item => ({
+  id: r.id,
+  owner: r.owner,
+  title: r.title,
+  category: r.category as CategoryId,
+  note: r.note ?? undefined,
+  location: r.location ?? undefined,
+  done: r.done,
+  doneBy: r.done_by ?? undefined,
+  doneAt: r.done_at ? Date.parse(r.done_at) : undefined,
+  createdAt: Date.parse(r.created_at),
+})
+
+const toRow = (i: Item) => ({
+  id: i.id,
+  owner: i.owner,
+  title: i.title,
+  category: i.category,
+  note: i.note ?? null,
+  location: i.location ?? null,
+  done: i.done,
+  done_by: i.doneBy ?? null,
+  done_at: i.doneAt ? new Date(i.doneAt).toISOString() : null,
+  created_at: new Date(i.createdAt).toISOString(),
+})
+
+export interface Buddy {
+  rowId: string
+  profile: Profile
+}
+export interface Invite {
+  rowId: string
+  email: string
+  profile?: Profile
+}
+
+export function useStore(me: string, myEmail: string, onError: (msg: string) => void) {
   const [ready, setReady] = useState(false)
   const [items, setItems] = useState<Item[]>([])
+  const [profiles, setProfiles] = useState<Record<string, Profile>>({})
+  const [buddyRows, setBuddyRows] = useState<BuddyRow[]>([])
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [overrides, setOverrides] = useState<Overrides>({})
   const [now, setNow] = useState(() => new Date())
+  const [syncing, setSyncing] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const errRef = useRef(onError)
+  errRef.current = onError
+  const cacheKey = `items:${me}`
 
+  const fail = (e: unknown) => {
+    const msg = e && typeof e === 'object' && 'message' in e ? String((e as { message: string }).message) : 'Something went wrong'
+    errRef.current(msg.includes('fetch') ? "You're offline — changes will need a connection" : msg)
+  }
+
+  const refresh = useCallback(async () => {
+    setSyncing(true)
+    const [it, pr, bu] = await Promise.all([
+      supabase.from('items').select('*').order('created_at', { ascending: false }),
+      supabase.from('profiles').select('id,email,username,display_name,avatar_style,avatar_seed'),
+      supabase.from('buddies').select('*'),
+    ])
+    setSyncing(false)
+    if (it.error || pr.error || bu.error) return fail(it.error ?? pr.error ?? bu.error)
+    const profs = Object.fromEntries((pr.data as Profile[]).map((p) => [p.id, p]))
+    setItems((it.data as ItemRow[]).map(fromRow))
+    setProfiles(profs)
+    setBuddyRows(bu.data as BuddyRow[])
+    setLoaded(true)
+    save(`social:${me}`, { profiles: profs, buddyRows: bu.data })
+  }, [me])
+
+  // Initial load: cached data first for an instant UI, then the server.
   useEffect(() => {
+    let alive = true
     ;(async () => {
-      const [i, s, o] = await Promise.all([
-        loadArray<Item>('items'),
+      const [cached, social, s, o, legacy] = await Promise.all([
+        loadArray<Item>(cacheKey),
+        loadObject<{ profiles: Record<string, Profile>; buddyRows: BuddyRow[] }>(`social:${me}`, { profiles: {}, buddyRows: [] }),
         loadObject<Settings>('settings', DEFAULT_SETTINGS),
         loadObject<Overrides>('overrides', {}),
+        loadArray<Item>('items'),
       ])
-      setItems(i)
+      if (!alive) return
+      setItems(cached)
+      setProfiles(social.profiles)
+      setBuddyRows(social.buddyRows)
+      if (social.profiles[me]) setLoaded(true)
       setSettings(s)
       setOverrides(o)
       setReady(true)
+
+      // One-time upload of spots saved before accounts existed.
+      if (legacy.length) {
+        const { error } = await supabase
+          .from('items')
+          .upsert(legacy.map((i) => toRow({ ...i, owner: me })), { onConflict: 'id', ignoreDuplicates: true })
+        if (!error) await Preferences.remove({ key: 'items' })
+      }
+      await refresh()
+      setLoaded(true)
     })()
     const t = setInterval(() => setNow(new Date()), 60_000)
-    return () => clearInterval(t)
-  }, [])
+    return () => {
+      alive = false
+      clearInterval(t)
+    }
+  }, [me, cacheKey, refresh])
 
-  // Persist + reschedule (debounced) whenever data changes.
+  // Live updates from buddies.
+  useEffect(() => {
+    const ch = supabase
+      .channel(`sync:${me}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, (p) => {
+        if (p.eventType === 'DELETE') {
+          const id = (p.old as { id?: string }).id
+          setItems((xs) => xs.filter((x) => x.id !== id))
+        } else {
+          const next = fromRow(p.new as ItemRow)
+          setItems((xs) => {
+            const i = xs.findIndex((x) => x.id === next.id)
+            if (i === -1) return [next, ...xs]
+            const copy = [...xs]
+            copy[i] = next
+            return copy
+          })
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'buddies' }, () => refresh())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles' }, (p) => {
+        const pr = p.new as Profile
+        setProfiles((m) => (m[pr.id] ? { ...m, [pr.id]: pr } : m))
+      })
+      .subscribe()
+
+    const sub = Capacitor.isNativePlatform() ? CapApp.addListener('resume', () => refresh()) : null
+    const onFocus = () => document.visibilityState === 'visible' && refresh()
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      supabase.removeChannel(ch)
+      sub?.then((h) => h.remove())
+      document.removeEventListener('visibilitychange', onFocus)
+    }
+  }, [me, refresh])
+
+  // Derived buddy data.
+  const { buddies, incoming, outgoing } = useMemo(() => {
+    const buddies: Buddy[] = []
+    const incoming: Invite[] = []
+    const outgoing: Invite[] = []
+    for (const r of buddyRows) {
+      const mineSent = r.inviter === me
+      if (r.status === 'accepted') {
+        const other = mineSent ? r.invitee : r.inviter
+        const p = other ? profiles[other] : undefined
+        if (p) buddies.push({ rowId: r.id, profile: p })
+      } else if (r.status === 'pending') {
+        if (mineSent) outgoing.push({ rowId: r.id, email: r.invitee_email, profile: r.invitee ? profiles[r.invitee] : undefined })
+        else if (r.invitee === me || r.invitee_email.toLowerCase() === myEmail.toLowerCase())
+          incoming.push({ rowId: r.id, email: r.invitee_email, profile: profiles[r.inviter] })
+      }
+    }
+    return { buddies, incoming, outgoing }
+  }, [buddyRows, profiles, me, myEmail])
+
+  const buddyIds = useMemo(() => new Set(buddies.map((b) => b.profile.id)), [buddies])
+  // Only show spots from me and current buddies (a removed buddy's spots disappear).
+  const visibleItems = useMemo(
+    () => items.filter((i) => !i.owner || i.owner === me || buddyIds.has(i.owner)),
+    [items, me, buddyIds],
+  )
+  const pool = useMemo(
+    () => (settings.includeBuddies ? visibleItems : visibleItems.filter((i) => !i.owner || i.owner === me)),
+    [visibleItems, settings.includeBuddies, me],
+  )
+
+  // Persist + reschedule notifications.
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => {
     if (!ready) return
-    save('items', items)
+    save(cacheKey, items)
     save('settings', settings)
     save('overrides', overrides)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      reschedule(items, settings, overrides).catch(() => {})
-    }, 600)
-  }, [items, settings, overrides, ready])
+      reschedule(pool, settings, overrides).catch(() => {})
+    }, 800)
+  }, [items, pool, settings, overrides, ready, cacheKey])
 
   const anchor = useMemo(() => cycleAnchor(settings.weekday, now), [settings.weekday, now])
   const anchorKey = dateKey(anchor)
-  const picks = useMemo(
-    () => picksFor(items, settings, anchorKey, overrides),
-    [items, settings, anchorKey, overrides],
+  const picks = useMemo(() => picksFor(pool, settings, anchorKey, overrides), [pool, settings, anchorKey, overrides])
+
+  // ── item mutations (optimistic) ───────────────────────────────────────────
+  const add = useCallback(
+    (data: Omit<Item, 'id' | 'done' | 'createdAt'>) => {
+      const item: Item = { ...data, id: uid(), done: false, createdAt: Date.now(), owner: me }
+      setItems((xs) => [item, ...xs])
+      supabase.from('items').insert(toRow(item)).then(({ error }) => {
+        if (error) {
+          setItems((xs) => xs.filter((x) => x.id !== item.id))
+          fail(error)
+        }
+      })
+    },
+    [me],
   )
 
-  const add = useCallback((data: Omit<Item, 'id' | 'done' | 'createdAt'>) => {
-    setItems((xs) => [{ ...data, id: uid(), done: false, createdAt: Date.now() }, ...xs])
-  }, [])
-
-  const update = useCallback((id: string, patch: Partial<Item>) => {
-    setItems((xs) => xs.map((x) => (x.id === id ? { ...x, ...patch } : x)))
-  }, [])
-
-  const toggleDone = useCallback((id: string) => {
-    setItems((xs) =>
-      xs.map((x) => (x.id === id ? { ...x, done: !x.done, doneAt: !x.done ? Date.now() : undefined } : x)),
-    )
-  }, [])
-
-  const remove = useCallback((id: string) => {
-    let removed: { item: Item; index: number } | undefined
-    setItems((xs) => {
-      const index = xs.findIndex((x) => x.id === id)
-      if (index >= 0) removed = { item: xs[index], index }
-      return xs.filter((x) => x.id !== id)
-    })
-    return () => {
-      if (!removed) return
-      const r = removed
-      setItems((xs) => {
-        const next = [...xs]
-        next.splice(Math.min(r.index, next.length), 0, r.item)
-        return next
+  const patchItem = useCallback(
+    (id: string, patch: Partial<Item>) => {
+      let before: Item | undefined
+      setItems((xs) =>
+        xs.map((x) => {
+          if (x.id !== id) return x
+          before = x
+          return { ...x, ...patch }
+        }),
+      )
+      const row: Record<string, unknown> = {}
+      if ('title' in patch) row.title = patch.title
+      if ('category' in patch) row.category = patch.category
+      if ('note' in patch) row.note = patch.note ?? null
+      if ('location' in patch) row.location = patch.location ?? null
+      if ('done' in patch) row.done = patch.done
+      if ('doneBy' in patch) row.done_by = patch.doneBy ?? null
+      if ('doneAt' in patch) row.done_at = patch.doneAt ? new Date(patch.doneAt).toISOString() : null
+      supabase.from('items').update(row).eq('id', id).then(({ error }) => {
+        if (error) {
+          if (before) setItems((xs) => xs.map((x) => (x.id === id ? before! : x)))
+          fail(error)
+        }
       })
-    }
-  }, [])
+    },
+    [],
+  )
 
+  const update = useCallback(
+    (id: string, patch: Partial<Item>) =>
+      patchItem(id, { note: undefined, location: undefined, ...patch }),
+    [patchItem],
+  )
+
+  const toggleDone = useCallback(
+    (id: string) => {
+      const x = items.find((i) => i.id === id)
+      if (!x) return
+      patchItem(id, x.done ? { done: false, doneBy: undefined, doneAt: undefined } : { done: true, doneBy: me, doneAt: Date.now() })
+    },
+    [items, me, patchItem],
+  )
+
+  const remove = useCallback(
+    (id: string) => {
+      const index = items.findIndex((x) => x.id === id)
+      const item = items[index]
+      if (!item) return () => {}
+      setItems((xs) => xs.filter((x) => x.id !== id))
+      supabase.from('items').delete().eq('id', id).then(({ error }) => {
+        if (error) {
+          setItems((xs) => [item, ...xs])
+          fail(error)
+        }
+      })
+      return () => {
+        setItems((xs) => {
+          const next = [...xs]
+          next.splice(Math.min(index, next.length), 0, item)
+          return next
+        })
+        supabase.from('items').upsert(toRow(item)).then(({ error }) => error && fail(error))
+      }
+    },
+    [items],
+  )
+
+  // ── weekend picks ─────────────────────────────────────────────────────────
   const setOverride = useCallback(
     (ids: string[]) => {
       setOverrides((o) => {
-        // keep only recent cycles
         const cutoff = dateKey(new Date(Date.now() - 14 * 86_400_000))
         const kept = Object.fromEntries(Object.entries(o).filter(([k]) => k >= cutoff))
         return { ...kept, [anchorKey]: ids }
@@ -94,42 +311,93 @@ export function useStore() {
   )
 
   const shuffle = useCallback(() => {
-    const pending = items.filter((i) => !i.done)
+    const pending = pool.filter((i) => !i.done)
     const current = new Set(picks.map((p) => p.id))
-    // Prefer items not currently shown, when there are enough of them.
     const fresh = pending.filter((p) => !current.has(p.id))
-    const pool = fresh.length >= settings.picks ? fresh : pending
-    const next = pickItems(pool, settings.picks, uid())
+    const next = pickItems(fresh.length >= settings.picks ? fresh : pending, settings.picks, uid())
     setOverride(next.map((n) => n.id))
-  }, [items, picks, settings.picks, setOverride])
+  }, [pool, picks, settings.picks, setOverride])
 
   const swapOne = useCallback(
     (id: string) => {
-      const pending = items.filter((i) => !i.done)
       const shown = new Set(picks.map((p) => p.id))
-      const candidates = pending.filter((p) => !shown.has(p.id))
+      const candidates = pool.filter((p) => !p.done && !shown.has(p.id))
       if (!candidates.length) return false
       const replacement = candidates[Math.floor(Math.random() * candidates.length)]
       setOverride(picks.map((p) => (p.id === id ? replacement.id : p.id)))
       return true
     },
-    [items, picks, setOverride],
+    [pool, picks, setOverride],
+  )
+
+  // ── buddies & profile ─────────────────────────────────────────────────────
+  const sendInvite = useCallback(
+    async (email: string) => {
+      const { data, error } = await supabase.rpc('send_invite', { p_email: email })
+      if (error) throw new Error(error.message)
+      await refresh()
+      return data as 'invited' | 'accepted'
+    },
+    [refresh],
+  )
+
+  const respond = useCallback(
+    async (rowId: string, accept: boolean) => {
+      setBuddyRows((rs) => rs.map((r) => (r.id === rowId ? { ...r, status: accept ? 'accepted' : 'declined', invitee: me } : r)))
+      const { error } = await supabase.rpc('respond_invite', { p_id: rowId, p_accept: accept })
+      if (error) fail(error)
+      await refresh()
+    },
+    [me, refresh],
+  )
+
+  const removeBuddy = useCallback(
+    async (rowId: string) => {
+      setBuddyRows((rs) => rs.filter((r) => r.id !== rowId))
+      const { error } = await supabase.from('buddies').delete().eq('id', rowId)
+      if (error) fail(error)
+      await refresh()
+    },
+    [refresh],
+  )
+
+  const updateProfile = useCallback(
+    async (patch: Partial<Pick<Profile, 'username' | 'display_name' | 'avatar_style' | 'avatar_seed'>>) => {
+      const { error } = await supabase.from('profiles').update(patch).eq('id', me)
+      if (error) throw new Error(error.code === '23505' ? 'That username is taken' : error.message)
+      setProfiles((m) => ({ ...m, [me]: { ...m[me], ...patch } as Profile }))
+    },
+    [me],
   )
 
   return {
     ready,
-    items,
+    loaded,
+    syncing,
+    me,
+    myProfile: profiles[me] as Profile | undefined,
+    profiles,
+    items: visibleItems,
     settings,
     setSettings,
     now,
     anchor,
     picks,
+    pool,
     add,
     update,
     toggleDone,
     remove,
     shuffle,
     swapOne,
+    buddies,
+    incoming,
+    outgoing,
+    sendInvite,
+    respond,
+    removeBuddy,
+    updateProfile,
+    refresh,
   }
 }
 

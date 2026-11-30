@@ -8,9 +8,11 @@ export interface Filters {
   categories: CategoryId[]
   sort: Sort
   withLocation: boolean
+  /** profile ids of who added the spot; empty = everyone */
+  owners: string[]
 }
 
-export const DEFAULT_FILTERS: Filters = { query: '', categories: [], sort: 'newest', withLocation: false }
+export const DEFAULT_FILTERS: Filters = { query: '', categories: [], sort: 'newest', withLocation: false, owners: [] }
 
 export const SORTS: { id: Sort; label: string; hint: string }[] = [
   { id: 'newest', label: 'Newest first', hint: 'Recently added on top' },
@@ -21,9 +23,9 @@ export const SORTS: { id: Sort; label: string; hint: string }[] = [
 
 /** Number of filters in effect beyond the defaults (search not counted). */
 export const activeCount = (f: Filters) =>
-  (f.categories.length ? 1 : 0) + (f.withLocation ? 1 : 0) + (f.sort !== 'newest' ? 1 : 0)
+  (f.categories.length ? 1 : 0) + (f.owners.length ? 1 : 0) + (f.withLocation ? 1 : 0) + (f.sort !== 'newest' ? 1 : 0)
 
-export function applyFilters(items: Item[], f: Filters, tab: ListTab): Item[] {
+export function applyFilters(items: Item[], f: Filters, tab: ListTab, me = ''): Item[] {
   const q = f.query.trim().toLowerCase()
   const stamp = (i: Item) => (tab === 'done' ? (i.doneAt ?? i.createdAt) : i.createdAt)
   const order = (id: CategoryId) => ['place', 'cafe', 'food', 'activity', 'nature', 'other'].indexOf(id)
@@ -32,6 +34,7 @@ export function applyFilters(items: Item[], f: Filters, tab: ListTab): Item[] {
     if (i.done !== (tab === 'done')) return false
     if (f.categories.length && !f.categories.includes(i.category)) return false
     if (f.withLocation && !i.location) return false
+    if (f.owners.length && !f.owners.includes(i.owner ?? me)) return false
     if (q) {
       const hay = `${i.title} ${i.note ?? ''} ${i.location ?? ''} ${catOf(i.category).label}`.toLowerCase()
       if (!hay.includes(q)) return false

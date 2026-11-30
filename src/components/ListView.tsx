@@ -1,9 +1,12 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
-import { Search, Settings2, SlidersHorizontal, Sun, X } from 'lucide-react'
+import { Search, Settings2, SlidersHorizontal, Sun, UserPlus, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { tap } from '../lib/haptics'
 import { activeCount, applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from '../lib/filters'
-import { CATEGORIES, type Item } from '../lib/types'
+import type { Invite } from '../lib/store'
+import { CATEGORIES, type Item, type Profile } from '../lib/types'
+import { Avatar, AvatarStack } from './Avatar'
+import { InviteRow } from './BuddiesSheet'
 import { ItemCard } from './ItemCard'
 
 interface Props {
@@ -19,6 +22,12 @@ interface Props {
   filters: Filters
   onFilters: (f: Filters) => void
   onOpenFilters: () => void
+  me: Profile
+  profiles: Record<string, Profile>
+  buddies: Profile[]
+  incoming: Invite[]
+  onBuddies: () => void
+  onRespond: (rowId: string, accept: boolean) => void
 }
 
 export function weekendLabel(now: Date) {
@@ -31,11 +40,12 @@ export function weekendLabel(now: Date) {
 
 export function ListView(props: Props) {
   const { items, now, onOpen, onToggle, onDelete, onAdd, onSettings, tab, onTab, filters, onFilters, onOpenFilters } = props
+  const { me, profiles, buddies, incoming, onBuddies, onRespond } = props
 
   const todo = items.filter((i) => !i.done)
   const done = items.filter((i) => i.done)
   const base = tab === 'todo' ? todo : done
-  const visible = useMemo(() => applyFilters(items, filters, tab), [items, filters, tab])
+  const visible = useMemo(() => applyFilters(items, filters, tab, me.id), [items, filters, tab, me.id])
   const active = activeCount(filters)
   const isFiltered = active > 0 || filters.query.trim() !== ''
   const toggleCat = (id: Item['category']) =>
@@ -70,24 +80,64 @@ export function ListView(props: Props) {
             </motion.span>
             {weekendLabel(now)}
           </motion.div>
-          <motion.button
-            whileTap={{ scale: 0.9, rotate: -30 }}
-            onClick={() => {
-              tap()
-              onSettings()
-            }}
-            aria-label="Settings"
-            className="grid size-10 place-items-center rounded-full bg-white/70 text-ink-2 card-shadow"
-          >
-            <Settings2 className="size-[19px]" />
-          </motion.button>
+          <div className="flex items-center gap-2">
+            <motion.button
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              whileTap={{ scale: 0.92 }}
+              onClick={() => {
+                tap()
+                onBuddies()
+              }}
+              aria-label="Buddies and profile"
+              className="relative flex h-10 items-center gap-1.5 rounded-full bg-white/70 py-1 pr-1 pl-1 card-shadow"
+            >
+              {buddies.length > 0 ? (
+                <AvatarStack profiles={buddies} size={30} />
+              ) : (
+                <span className="grid size-[30px] place-items-center rounded-full bg-paper-2 text-ink-2">
+                  <UserPlus className="size-4" />
+                </span>
+              )}
+              <Avatar profile={me} size={32} ring />
+              {incoming.length > 0 && (
+                <motion.span
+                  initial={{ scale: 0 }}
+                  animate={{ scale: [0, 1.3, 1] }}
+                  className="absolute -top-1 -right-1 grid size-5 place-items-center rounded-full bg-accent text-[11px] font-bold text-white ring-2 ring-paper"
+                >
+                  {incoming.length}
+                </motion.span>
+              )}
+            </motion.button>
+            <motion.button
+              whileTap={{ scale: 0.9, rotate: -30 }}
+              onClick={() => {
+                tap()
+                onSettings()
+              }}
+              aria-label="Settings"
+              className="grid size-10 place-items-center rounded-full bg-white/70 text-ink-2 card-shadow"
+            >
+              <Settings2 className="size-[19px]" />
+            </motion.button>
+          </div>
         </div>
+
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.1 }}
+          className="mt-6 text-[14px] font-semibold text-ink-2"
+        >
+          Hey <span className="text-ink">@{me.username}</span> 👋
+        </motion.div>
 
         <motion.h1
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05, type: 'spring', stiffness: 300, damping: 30 }}
-          className="mt-6 text-[40px] leading-[1.02] font-extrabold tracking-[-0.035em]"
+          className="mt-1 text-[40px] leading-[1.02] font-extrabold tracking-[-0.035em]"
         >
           Where to
           <br />
@@ -98,6 +148,26 @@ export function ListView(props: Props) {
             ? 'Save places, cafés and things to do.'
             : `${todo.length} idea${todo.length === 1 ? '' : 's'} saved${done.length ? ` · ${done.length} explored` : ''}`}
         </p>
+
+        {/* invites */}
+        <AnimatePresence initial={false}>
+          {incoming.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="flex flex-col gap-2 pt-4">
+                <AnimatePresence initial={false}>
+                  {incoming.map((inv) => (
+                    <InviteRow key={inv.rowId} invite={inv} onRespond={onRespond} />
+                  ))}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* to go / been there */}
         <LayoutGroup id="seg">
@@ -252,6 +322,7 @@ export function ListView(props: Props) {
                   key={item.id}
                   item={item}
                   index={i}
+                  owner={item.owner && item.owner !== me.id ? profiles[item.owner] : undefined}
                   onOpen={() => onOpen(item)}
                   onToggle={() => onToggle(item.id)}
                   onDelete={() => onDelete(item.id)}

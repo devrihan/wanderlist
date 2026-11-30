@@ -2,7 +2,8 @@ import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'fra
 import { Check, MapPin, Trash2 } from 'lucide-react'
 import { forwardRef } from 'react'
 import { success, thud } from '../lib/haptics'
-import { catOf, type Item } from '../lib/types'
+import { catOf, type Item, type Profile } from '../lib/types'
+import { Avatar } from './Avatar'
 
 interface Props {
   item: Item
@@ -10,12 +11,14 @@ interface Props {
   onOpen: () => void
   onToggle: () => void
   onDelete: () => void
+  /** set when the spot was added by a buddy */
+  owner?: Profile
 }
 
 const THRESHOLD = 96
 
 export const ItemCard = forwardRef<HTMLLIElement, Props>(function ItemCard(
-  { item, index, onOpen, onToggle, onDelete },
+  { item, index, onOpen, onToggle, onDelete, owner },
   ref,
 ) {
   const c = catOf(item.category)
@@ -70,11 +73,18 @@ export const ItemCard = forwardRef<HTMLLIElement, Props>(function ItemCard(
         whileTap={{ scale: 0.985 }}
         className="relative flex cursor-pointer items-center gap-3.5 rounded-[22px] bg-white p-3.5 pr-3 card-shadow"
       >
-        <div
-          className="grid size-12 shrink-0 place-items-center rounded-2xl text-[22px]"
-          style={{ background: c.tint, filter: item.done ? 'grayscale(0.7)' : undefined }}
-        >
-          {c.emoji}
+        <div className="relative shrink-0">
+          <div
+            className="grid size-12 place-items-center rounded-2xl text-[22px]"
+            style={{ background: c.tint, filter: item.done ? 'grayscale(0.7)' : undefined }}
+          >
+            {c.emoji}
+          </div>
+          {owner && (
+            <span className="absolute -right-1.5 -bottom-1.5">
+              <Avatar profile={owner} size={22} ring />
+            </span>
+          )}
         </div>
         <div className="min-w-0 flex-1">
           <div
@@ -83,6 +93,7 @@ export const ItemCard = forwardRef<HTMLLIElement, Props>(function ItemCard(
             {item.title}
           </div>
           <div className="mt-0.5 flex items-center gap-1 truncate text-[13px] text-ink-2">
+            {owner && <span className="shrink-0 font-semibold text-ink-2">@{owner.username} ·</span>}
             {item.location ? (
               <>
                 <MapPin className="size-3.5 shrink-0 text-ink-3" />

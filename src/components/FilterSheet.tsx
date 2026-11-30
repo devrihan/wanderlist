@@ -2,7 +2,8 @@ import { motion } from 'framer-motion'
 import { MapPin } from 'lucide-react'
 import { tap } from '../lib/haptics'
 import { activeCount, DEFAULT_FILTERS, SORTS, type Filters } from '../lib/filters'
-import { CATEGORIES } from '../lib/types'
+import { CATEGORIES, type Profile } from '../lib/types'
+import { Avatar } from './Avatar'
 import { Sheet } from './Sheet'
 
 interface Props {
@@ -11,9 +12,12 @@ interface Props {
   filters: Filters
   onChange: (f: Filters) => void
   resultCount: number
+  /** me first, then buddies */
+  people: Profile[]
+  me: string
 }
 
-export function FilterSheet({ open, onClose, filters, onChange, resultCount }: Props) {
+export function FilterSheet({ open, onClose, filters, onChange, resultCount, people, me }: Props) {
   const set = (patch: Partial<Filters>) => {
     tap()
     onChange({ ...filters, ...patch })
@@ -103,6 +107,30 @@ export function FilterSheet({ open, onClose, filters, onChange, resultCount }: P
             })}
           </div>
         </div>
+
+        {people.length > 1 && (
+          <div>
+            <Label>Added by {filters.owners.length > 0 && `· ${filters.owners.length}`}</Label>
+            <div className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6 pb-1">
+              {people.map((p) => {
+                const on = filters.owners.includes(p.id)
+                return (
+                  <motion.button
+                    key={p.id}
+                    whileTap={{ scale: 0.92 }}
+                    onClick={() =>
+                      set({ owners: on ? filters.owners.filter((x) => x !== p.id) : [...filters.owners, p.id] })
+                    }
+                    className={`flex shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-4 pl-1.5 text-[13.5px] font-bold transition-colors ${on ? 'border-ink bg-ink text-paper' : 'border-line bg-white text-ink-2'}`}
+                  >
+                    <Avatar profile={p} size={28} />
+                    {p.id === me ? 'Me' : `@${p.username}`}
+                  </motion.button>
+                )
+              })}
+            </div>
+          </div>
+        )}
 
         <button
           onClick={() => set({ withLocation: !filters.withLocation })}

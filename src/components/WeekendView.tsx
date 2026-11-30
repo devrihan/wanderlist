@@ -2,7 +2,8 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, BellOff, Check, ChevronRight, Dices, Navigation, RefreshCw } from 'lucide-react'
 import { forwardRef, useState } from 'react'
 import { success, tap, thud } from '../lib/haptics'
-import { catOf, WEEKDAYS_LONG, type Item, type Settings } from '../lib/types'
+import { catOf, WEEKDAYS_LONG, type Item, type Profile, type Settings } from '../lib/types'
+import { Avatar } from './Avatar'
 import { formatTime, reminderDates } from '../lib/weekend'
 import { weekendLabel } from './ListView'
 
@@ -18,6 +19,8 @@ interface Props {
   onAdd: () => void
   onSettings: () => void
   onEnableNotifications: () => void
+  me: string
+  profiles: Record<string, Profile>
 }
 
 export function mapsUrl(item: Item) {
@@ -113,6 +116,7 @@ export function WeekendView(p: Props) {
                 item={item}
                 index={i}
                 canSwap={p.pendingCount > p.picks.length}
+                owner={item.owner && item.owner !== p.me ? p.profiles[item.owner] : undefined}
                 onSwap={() => p.onSwap(item.id)}
                 onDone={() => p.onDone(item.id)}
               />
@@ -188,8 +192,8 @@ export function WeekendView(p: Props) {
 
 const PickCard = forwardRef<
   HTMLDivElement,
-  { item: Item; index: number; canSwap: boolean; onSwap: () => void; onDone: () => void }
->(function PickCard({ item, index, canSwap, onSwap, onDone }, ref) {
+  { item: Item; index: number; canSwap: boolean; onSwap: () => void; onDone: () => void; owner?: Profile }
+>(function PickCard({ item, index, canSwap, onSwap, onDone, owner }, ref) {
   const c = catOf(item.category)
   const [swapSpin, setSwapSpin] = useState(0)
   return (
@@ -215,6 +219,12 @@ const PickCard = forwardRef<
           </div>
           <div className="mt-0.5 text-[18px] leading-snug font-bold tracking-tight">{item.title}</div>
           {item.location && <div className="mt-0.5 truncate text-[13px] text-ink-2">{item.location}</div>}
+          {owner && (
+            <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
+              <Avatar profile={owner} size={18} />
+              Added by @{owner.username}
+            </div>
+          )}
           {item.note && <div className="mt-1.5 line-clamp-2 text-[13px] text-ink-2 italic">“{item.note}”</div>}
         </div>
       </div>

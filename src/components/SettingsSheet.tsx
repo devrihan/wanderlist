@@ -16,9 +16,10 @@ interface Props {
   onTest: () => Promise<boolean>
   onRequestPermission: () => void
   stats: { total: number; done: number }
+  hasBuddies: boolean
 }
 
-export function SettingsSheet({ open, onClose, settings, onChange, picks, permission, onTest, onRequestPermission, stats }: Props) {
+export function SettingsSheet({ open, onClose, settings, onChange, picks, permission, onTest, onRequestPermission, stats, hasBuddies }: Props) {
   const [sent, setSent] = useState<'idle' | 'sent' | 'fail'>('idle')
   const set = (patch: Partial<Settings>) => {
     tap()
@@ -132,6 +133,17 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
               </div>
             </div>
           </div>
+
+          {hasBuddies && (
+            <div className="flex items-center gap-3.5 rounded-[22px] bg-white p-4 card-shadow">
+              <div className="grid size-11 place-items-center rounded-2xl bg-paper-2 text-xl">👯</div>
+              <div className="flex-1">
+                <div className="text-[15px] font-bold">Include buddies' spots</div>
+                <div className="text-[13px] text-ink-2">Mix their ideas into your weekend picks</div>
+              </div>
+              <Switch on={settings.includeBuddies} onChange={(v) => set({ includeBuddies: v })} />
+            </div>
+          )}
 
           {/* preview */}
           <div>

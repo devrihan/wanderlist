@@ -9,6 +9,26 @@ export interface Item {
   done: boolean
   createdAt: number
   doneAt?: number
+  owner?: string
+  doneBy?: string
+}
+
+export interface Profile {
+  id: string
+  email: string
+  username: string | null
+  display_name: string | null
+  avatar_style: string
+  avatar_seed: string
+}
+
+export interface BuddyRow {
+  id: string
+  inviter: string
+  invitee_email: string
+  invitee: string | null
+  status: 'pending' | 'accepted' | 'declined'
+  created_at: string
 }
 
 export interface Settings {
@@ -17,6 +37,7 @@ export interface Settings {
   hour: number
   minute: number
   picks: 1 | 2 | 3
+  includeBuddies: boolean
 }
 
 export interface Category {
@@ -44,6 +65,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hour: 18,
   minute: 0,
   picks: 3,
+  includeBuddies: true,
 }
 
 export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
