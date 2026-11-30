@@ -1,6 +1,6 @@
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion'
 import { Check, MapPin, Trash2 } from 'lucide-react'
-import { forwardRef } from 'react'
+import { forwardRef, memo } from 'react'
 import { success, thud } from '../lib/haptics'
 import { catOf, type Item, type Profile } from '../lib/types'
 import { Avatar } from './Avatar'
@@ -8,16 +8,16 @@ import { Avatar } from './Avatar'
 interface Props {
   item: Item
   index: number
-  onOpen: () => void
-  onToggle: () => void
-  onDelete: () => void
+  onOpen: (item: Item) => void
+  onToggle: (id: string) => void
+  onDelete: (id: string) => void
   /** set when the spot was added by a buddy */
   owner?: Profile
 }
 
 const THRESHOLD = 96
 
-export const ItemCard = forwardRef<HTMLLIElement, Props>(function ItemCard(
+export const ItemCard = memo(forwardRef<HTMLLIElement, Props>(function ItemCard(
   { item, index, onOpen, onToggle, onDelete, owner },
   ref,
 ) {
@@ -31,11 +31,11 @@ export const ItemCard = forwardRef<HTMLLIElement, Props>(function ItemCard(
   const onDragEnd = (_: unknown, info: PanInfo) => {
     if (info.offset.x < -THRESHOLD) {
       thud()
-      animate(x, -500, { duration: 0.2 }).then(onDelete)
+      animate(x, -500, { duration: 0.2 }).then(() => onDelete(item.id))
     } else if (info.offset.x > THRESHOLD) {
       success()
       animate(x, 0, { type: 'spring', stiffness: 500, damping: 35 })
-      onToggle()
+      onToggle(item.id)
     }
   }
 
@@ -69,7 +69,7 @@ export const ItemCard = forwardRef<HTMLLIElement, Props>(function ItemCard(
         dragElastic={0.55}
         dragSnapToOrigin={false}
         onDragEnd={onDragEnd}
-        onTap={onOpen}
+        onTap={() => onOpen(item)}
         whileTap={{ scale: 0.985 }}
         className="relative flex cursor-pointer items-center gap-3.5 rounded-[22px] bg-white p-3.5 pr-3 card-shadow"
       >
@@ -108,11 +108,11 @@ export const ItemCard = forwardRef<HTMLLIElement, Props>(function ItemCard(
             )}
           </div>
         </div>
-        <CheckButton done={item.done} onToggle={onToggle} />
+        <CheckButton done={item.done} onToggle={() => onToggle(item.id)} />
       </motion.div>
     </motion.li>
   )
-})
+}))
 
 function CheckButton({ done, onToggle }: { done: boolean; onToggle: () => void }) {
   return (

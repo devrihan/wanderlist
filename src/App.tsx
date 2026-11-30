@@ -2,7 +2,7 @@ import { App as CapApp } from '@capacitor/app'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import type { User } from '@supabase/supabase-js'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BuddiesSheet } from './components/BuddiesSheet'
 import { FilterSheet } from './components/FilterSheet'
 import { ItemSheet } from './components/ItemSheet'
@@ -98,11 +98,61 @@ function Main({ user }: { user: User }) {
     }
   }, [refreshPermission])
 
-  const requestPermission = async () => {
+  // Stable handlers (read the latest store via a ref) so the memoized ListView /
+  // WeekendView / ItemCards don't re-render when only sheet/toast state changes.
+  const sRef = useRef(s)
+  sRef.current = s
+
+  const requestPermission = useCallback(async () => {
     await ensurePermission()
     refreshPermission()
-    s.setSettings((x) => ({ ...x })) // reschedule with the new permission
-  }
+    sRef.current.setSettings((x) => ({ ...x })) // reschedule with the new permission
+  }, [refreshPermission])
+
+  const openAdd = useCallback(() => {
+    setEditing(null)
+    setSheet('item')
+  }, [])
+  const openEdit = useCallback((item: Item) => {
+    setEditing(item)
+    setSheet('item')
+  }, [])
+  const openSettings = useCallback(() => setSheet('settings'), [])
+  const openFilters = useCallback(() => setSheet('filters'), [])
+  const openBuddies = useCallback(() => setSheet('buddies'), [])
+  const changeListTab = useCallback((t: ListTab) => {
+    setListTab(t)
+    setFilters((f) => ({ ...f, query: '', categories: [] }))
+  }, [])
+
+  const remove = useCallback(
+    (id: string) => {
+      const item = sRef.current.items.find((i) => i.id === id)
+      const undo = sRef.current.remove(id)
+      setSheet(null)
+      showToast(`Removed “${item?.title ?? 'item'}”`, { label: 'Undo', run: undo })
+    },
+    [showToast],
+  )
+
+  const toggleDone = useCallback(
+    (id: string) => {
+      const item = sRef.current.items.find((i) => i.id === id)
+      sRef.current.toggleDone(id)
+      if (item && !item.done) showToast('Nice! Moved to Been there ✨', { label: 'Undo', run: () => sRef.current.toggleDone(id) })
+    },
+    [showToast],
+  )
+
+  const respond = useCallback(
+    (id: string, accept: boolean) => {
+      sRef.current.respond(id, accept)
+      if (accept) showToast('You’re buddies now 🎉')
+    },
+    [showToast],
+  )
+
+  const buddyProfiles = useMemo(() => s.buddies.map((b) => b.profile), [s.buddies])
 
   if (!s.ready || (!s.myProfile && !s.loaded)) return <Splash />
 
@@ -140,30 +190,6 @@ function Main({ user }: { user: User }) {
     )
   }
 
-  const openAdd = () => {
-    setEditing(null)
-    setSheet('item')
-  }
-  const openEdit = (item: Item) => {
-    setEditing(item)
-    setSheet('item')
-  }
-
-  const remove = (id: string) => {
-    const item = s.items.find((i) => i.id === id)
-    const undo = s.remove(id)
-    setSheet(null)
-    showToast(`Removed “${item?.title ?? 'item'}”`, { label: 'Undo', run: undo })
-  }
-
-  const toggleDone = (id: string) => {
-    const item = s.items.find((i) => i.id === id)
-    s.toggleDone(id)
-    if (item && !item.done) showToast('Nice! Moved to Been there ✨', { label: 'Undo', run: () => s.toggleDone(id) })
-  }
-
-  const buddyProfiles = s.buddies.map((b) => b.profile)
-
   return (
     <div className="grain relative mx-auto min-h-full max-w-lg">
       <main className="relative z-[1]">
@@ -172,7 +198,7 @@ function Main({ user }: { user: User }) {
             key={tab}
             initial={{ opacity: 0, x: tab === 'weekend' ? 24 : -24 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: tab === 'weekend' ? -24 : 24 }}
+            exit={{ opacity: 0, x: tab === 'weekend' ? -24 : 24, transition: { duration: 0.12, ease: 'easeIn' } }}
             transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
           >
             {tab === 'list' ? (
@@ -183,24 +209,18 @@ function Main({ user }: { user: User }) {
                 onToggle={toggleDone}
                 onDelete={remove}
                 onAdd={openAdd}
-                onSettings={() => setSheet('settings')}
+                onSettings={openSettings}
                 tab={listTab}
-                onTab={(t) => {
-                  setListTab(t)
-                  setFilters((f) => ({ ...f, query: '', categories: [] }))
-                }}
+                onTab={changeListTab}
                 filters={filters}
                 onFilters={setFilters}
-                onOpenFilters={() => setSheet('filters')}
+                onOpenFilters={openFilters}
                 me={me}
                 profiles={s.profiles}
                 buddies={buddyProfiles}
                 incoming={s.incoming}
-                onBuddies={() => setSheet('buddies')}
-                onRespond={(id, accept) => {
-                  s.respond(id, accept)
-                  if (accept) showToast('You’re buddies now 🎉')
-                }}
+                onBuddies={openBuddies}
+                onRespond={respond}
               />
             ) : (
               <WeekendView
@@ -213,7 +233,7 @@ function Main({ user }: { user: User }) {
                 onSwap={s.swapOne}
                 onDone={toggleDone}
                 onAdd={openAdd}
-                onSettings={() => setSheet('settings')}
+                onSettings={openSettings}
                 onEnableNotifications={requestPermission}
                 me={me.id}
                 profiles={s.profiles}
@@ -291,10 +311,7 @@ function Main({ user }: { user: User }) {
         incoming={s.incoming}
         outgoing={s.outgoing}
         onInvite={s.sendInvite}
-        onRespond={(id, accept) => {
-          s.respond(id, accept)
-          if (accept) showToast('You’re buddies now 🎉')
-        }}
+        onRespond={respond}
         onRemove={s.removeBuddy}
         onSaveProfile={s.updateProfile}
         onSignOut={() => {

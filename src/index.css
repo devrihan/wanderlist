@@ -10,9 +10,9 @@
   --color-ink-2: #57534e;
   --color-ink-3: #a8a29e;
   --color-line: #e7dfd4;
-  --color-accent: #ff6b3d;
-  --color-accent-2: #ff8f6b;
-  --color-accent-ink: #c2410c;
+  --color-accent: #ff4f8b;
+  --color-accent-2: #ff8ab3;
+  --color-accent-ink: #be185d;
 }
 
 :root {
@@ -94,7 +94,7 @@ textarea {
 }
 .field:focus {
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 4px rgb(255 107 61 / 0.14);
+  box-shadow: 0 0 0 4px rgb(255 79 139 / 0.14);
 }
 .field::placeholder {
   color: var(--color-ink-3);

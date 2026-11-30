@@ -1,6 +1,6 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { Search, Settings2, SlidersHorizontal, Sun, UserPlus, X } from 'lucide-react'
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import { tap } from '../lib/haptics'
 import { activeCount, applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from '../lib/filters'
 import type { Invite } from '../lib/store'
@@ -38,7 +38,7 @@ export function weekendLabel(now: Date) {
   return `Weekend in ${n} day${n === 1 ? '' : 's'}`
 }
 
-export function ListView(props: Props) {
+export const ListView = memo(function ListView(props: Props) {
   const { items, now, onOpen, onToggle, onDelete, onAdd, onSettings, tab, onTab, filters, onFilters, onOpenFilters } = props
   const { me, profiles, buddies, incoming, onBuddies, onRespond } = props
 
@@ -316,16 +316,16 @@ export function ListView(props: Props) {
           <EmptyState tab={tab} hasAny={items.length > 0} onAdd={onAdd} />
         ) : (
           <ul className="flex flex-col gap-2.5">
-            <AnimatePresence mode="popLayout" initial={true}>
+            <AnimatePresence mode="popLayout" initial={false}>
               {visible.map((item, i) => (
                 <ItemCard
                   key={item.id}
                   item={item}
                   index={i}
                   owner={item.owner && item.owner !== me.id ? profiles[item.owner] : undefined}
-                  onOpen={() => onOpen(item)}
-                  onToggle={() => onToggle(item.id)}
-                  onDelete={() => onDelete(item.id)}
+                  onOpen={onOpen}
+                  onToggle={onToggle}
+                  onDelete={onDelete}
                 />
               ))}
             </AnimatePresence>
@@ -337,7 +337,7 @@ export function ListView(props: Props) {
       </div>
     </div>
   )
-}
+})
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Bell, BellOff, Check, ChevronRight, Dices, Navigation, RefreshCw } from 'lucide-react'
-import { forwardRef, useState } from 'react'
+import { forwardRef, memo, useState } from 'react'
 import { success, tap, thud } from '../lib/haptics'
 import { catOf, WEEKDAYS_LONG, type Item, type Profile, type Settings } from '../lib/types'
 import { Avatar } from './Avatar'
@@ -37,7 +37,7 @@ function weekendRange(now: Date) {
   return `${f(sat)} – ${f(sun)}`
 }
 
-export function WeekendView(p: Props) {
+export const WeekendView = memo(function WeekendView(p: Props) {
   const [spin, setSpin] = useState(0)
   const next = reminderDates(p.settings, 1, p.now)[0]
   const label = weekendLabel(p.now)
@@ -64,7 +64,7 @@ export function WeekendView(p: Props) {
           animate={{ opacity: 1, scale: 1 }}
           transition={{ type: 'spring', stiffness: 260, damping: 26, delay: 0.05 }}
           className="relative mt-5 overflow-hidden rounded-[28px] p-5 text-white"
-          style={{ background: 'linear-gradient(135deg, #FF6B3D 0%, #FF8A7A 45%, #B794FF 100%)' }}
+          style={{ background: 'linear-gradient(135deg, #FF4F8B 0%, #FF8AB3 45%, #B794FF 100%)' }}
         >
           <motion.div
             className="absolute -top-14 -right-10 size-44 rounded-full bg-white/20 blur-[2px]"
@@ -187,7 +187,7 @@ export function WeekendView(p: Props) {
       </div>
     </div>
   )
-}
+})
 
 
 const PickCard = forwardRef<

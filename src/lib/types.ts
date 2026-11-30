@@ -49,7 +49,7 @@ export interface Category {
 }
 
 export const CATEGORIES: Category[] = [
-  { id: 'place', label: 'Place', emoji: '📍', tint: '#FFE3D6', ink: '#C2410C' },
+  { id: 'place', label: 'Place', emoji: '📍', tint: '#FFE0EC', ink: '#BE185D' },
   { id: 'cafe', label: 'Café', emoji: '☕', tint: '#F1E4D3', ink: '#8A5A2B' },
   { id: 'food', label: 'Food', emoji: '🍜', tint: '#FFE9B8', ink: '#A16207' },
   { id: 'activity', label: 'Activity', emoji: '🎨', tint: '#E6DEFF', ink: '#6D28D9' },

@@ -36,7 +36,7 @@ export function SignInScreen() {
       {/* glow */}
       <motion.div
         className="absolute -top-32 -right-24 size-[420px] rounded-full opacity-70 blur-3xl"
-        style={{ background: 'radial-gradient(circle, #FF8A7A 0%, #FF6B3D55 45%, transparent 70%)' }}
+        style={{ background: 'radial-gradient(circle, #FF8AB3 0%, #FF4F8B55 45%, transparent 70%)' }}
         animate={{ scale: [1, 1.1, 1] }}
         transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
       />
