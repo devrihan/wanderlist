@@ -2,6 +2,7 @@ import { App as CapApp } from '@capacitor/app'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { FilterSheet } from './components/FilterSheet'
 import { ItemSheet } from './components/ItemSheet'
 import { ListView } from './components/ListView'
 import { SettingsSheet } from './components/SettingsSheet'
@@ -9,14 +10,17 @@ import { TabBar, type Tab } from './components/TabBar'
 import { Toast, type ToastData } from './components/Toast'
 import { WeekendView } from './components/WeekendView'
 import { ensurePermission, isNative, permissionState, sendTest } from './lib/notify'
+import { applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from './lib/filters'
 import { useStore } from './lib/store'
 import type { Item } from './lib/types'
 
 export default function App() {
   const s = useStore()
   const [tab, setTab] = useState<Tab>('list')
-  const [sheet, setSheet] = useState<null | 'item' | 'settings'>(null)
+  const [sheet, setSheet] = useState<null | 'item' | 'settings' | 'filters'>(null)
   const [editing, setEditing] = useState<Item | null>(null)
+  const [listTab, setListTab] = useState<ListTab>('todo')
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS)
   const [toast, setToast] = useState<ToastData | null>(null)
   const [permission, setPermission] = useState<string>('web')
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -108,6 +112,14 @@ export default function App() {
                   onDelete={remove}
                   onAdd={openAdd}
                   onSettings={() => setSheet('settings')}
+                  tab={listTab}
+                  onTab={(t) => {
+                    setListTab(t)
+                    setFilters((f) => ({ ...f, query: '', categories: [] }))
+                  }}
+                  filters={filters}
+                  onFilters={setFilters}
+                  onOpenFilters={() => setSheet('filters')}
                 />
               ) : (
                 <WeekendView
@@ -160,6 +172,14 @@ export default function App() {
             toggleDone(id)
             setSheet(null)
           }}
+        />
+
+        <FilterSheet
+          open={sheet === 'filters'}
+          onClose={() => setSheet(null)}
+          filters={filters}
+          onChange={setFilters}
+          resultCount={applyFilters(s.items, filters, listTab).length}
         />
 
         <SettingsSheet

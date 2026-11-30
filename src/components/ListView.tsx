@@ -1,8 +1,9 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
-import { Settings2, Sun } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Search, Settings2, SlidersHorizontal, Sun, X } from 'lucide-react'
+import { useMemo } from 'react'
 import { tap } from '../lib/haptics'
-import { CATEGORIES, type CategoryId, type Item } from '../lib/types'
+import { activeCount, applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from '../lib/filters'
+import { CATEGORIES, type Item } from '../lib/types'
 import { ItemCard } from './ItemCard'
 
 interface Props {
@@ -13,9 +14,12 @@ interface Props {
   onDelete: (id: string) => void
   onAdd: () => void
   onSettings: () => void
+  tab: ListTab
+  onTab: (t: ListTab) => void
+  filters: Filters
+  onFilters: (f: Filters) => void
+  onOpenFilters: () => void
 }
-
-type Filter = 'all' | CategoryId
 
 export function weekendLabel(now: Date) {
   const d = now.getDay()
@@ -25,14 +29,20 @@ export function weekendLabel(now: Date) {
   return `Weekend in ${n} day${n === 1 ? '' : 's'}`
 }
 
-export function ListView({ items, now, onOpen, onToggle, onDelete, onAdd, onSettings }: Props) {
-  const [tab, setTab] = useState<'todo' | 'done'>('todo')
-  const [filter, setFilter] = useState<Filter>('all')
+export function ListView(props: Props) {
+  const { items, now, onOpen, onToggle, onDelete, onAdd, onSettings, tab, onTab, filters, onFilters, onOpenFilters } = props
 
   const todo = items.filter((i) => !i.done)
   const done = items.filter((i) => i.done)
-  const base = tab === 'todo' ? todo : [...done].sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))
-  const visible = filter === 'all' ? base : base.filter((i) => i.category === filter)
+  const base = tab === 'todo' ? todo : done
+  const visible = useMemo(() => applyFilters(items, filters, tab), [items, filters, tab])
+  const active = activeCount(filters)
+  const isFiltered = active > 0 || filters.query.trim() !== ''
+  const toggleCat = (id: Item['category']) =>
+    onFilters({
+      ...filters,
+      categories: filters.categories.includes(id) ? filters.categories.filter((c) => c !== id) : [...filters.categories, id],
+    })
 
   const counts = useMemo(() => {
     const m: Record<string, number> = {}
@@ -40,7 +50,7 @@ export function ListView({ items, now, onOpen, onToggle, onDelete, onAdd, onSett
     return m
   }, [base])
 
-  const chips = CATEGORIES.filter((c) => counts[c.id])
+  const chips = CATEGORIES.filter((c) => counts[c.id] || filters.categories.includes(c.id))
 
   return (
     <div className="pt-safe pb-36">
@@ -102,8 +112,7 @@ export function ListView({ items, now, onOpen, onToggle, onDelete, onAdd, onSett
                 key={id}
                 onClick={() => {
                   tap()
-                  setTab(id)
-                  setFilter('all')
+                  onTab(id)
                 }}
                 className={`relative flex-1 rounded-xl py-2.5 text-[14px] font-bold transition-colors ${tab === id ? 'text-ink' : 'text-ink-3'}`}
               >
@@ -122,17 +131,71 @@ export function ListView({ items, now, onOpen, onToggle, onDelete, onAdd, onSett
             ))}
           </div>
         </LayoutGroup>
+
+        {/* search + filter */}
+        {base.length > 0 && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 flex gap-2">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-ink-3" />
+              <input
+                value={filters.query}
+                onChange={(e) => onFilters({ ...filters, query: e.target.value })}
+                placeholder={tab === 'todo' ? 'Search your list' : 'Search places you\u2019ve been'}
+                enterKeyHint="search"
+                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                className="field h-12 py-0 pr-10 pl-11"
+              />
+              <AnimatePresence>
+                {filters.query && (
+                  <motion.button
+                    initial={{ opacity: 0, scale: 0.6 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.6 }}
+                    onClick={() => onFilters({ ...filters, query: '' })}
+                    aria-label="Clear search"
+                    className="absolute top-1/2 right-2.5 grid size-7 -translate-y-1/2 place-items-center rounded-full bg-paper-2 text-ink-2"
+                  >
+                    <X className="size-3.5" strokeWidth={2.8} />
+                  </motion.button>
+                )}
+              </AnimatePresence>
+            </div>
+            <motion.button
+              whileTap={{ scale: 0.9 }}
+              onClick={() => {
+                tap()
+                onOpenFilters()
+              }}
+              aria-label="Filter and sort"
+              className={`relative grid size-12 shrink-0 place-items-center rounded-2xl transition-colors ${active ? 'bg-ink text-paper' : 'border-[1.5px] border-line bg-white text-ink-2'}`}
+            >
+              <SlidersHorizontal className="size-[19px]" />
+              <AnimatePresence>
+                {active > 0 && (
+                  <motion.span
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    exit={{ scale: 0 }}
+                    className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-accent text-[11px] font-bold text-white ring-2 ring-paper"
+                  >
+                    {active}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </motion.button>
+          </motion.div>
+        )}
       </header>
 
       {/* category chips */}
       {chips.length > 1 && (
         <LayoutGroup id="chips">
-          <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto px-5 pb-1">
-            <Chip active={filter === 'all'} onClick={() => setFilter('all')}>
+          <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
+            <Chip active={filters.categories.length === 0} onClick={() => onFilters({ ...filters, categories: [] })}>
               All
             </Chip>
             {chips.map((c) => (
-              <Chip key={c.id} active={filter === c.id} onClick={() => setFilter(c.id)}>
+              <Chip key={c.id} active={filters.categories.includes(c.id)} onClick={() => toggleCat(c.id)}>
                 <span className="mr-1">{c.emoji}</span>
                 {c.label}
                 <span className="ml-1.5 opacity-50">{counts[c.id]}</span>
@@ -143,7 +206,43 @@ export function ListView({ items, now, onOpen, onToggle, onDelete, onAdd, onSett
       )}
 
       <div className="mt-4 px-4">
-        {visible.length === 0 ? (
+        <AnimatePresence>
+          {isFiltered && visible.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-2 pb-2.5 text-[12.5px] text-ink-3">
+                <span>
+                  Showing {visible.length} of {base.length}
+                </span>
+                <button onClick={() => onFilters(DEFAULT_FILTERS)} className="font-bold text-accent-ink">
+                  Clear all
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {visible.length === 0 && isFiltered && base.length > 0 ? (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-4 flex flex-col items-center rounded-[28px] border-2 border-dashed border-line px-6 py-10 text-center"
+          >
+            <div className="text-4xl">🔍</div>
+            <h3 className="mt-3 text-[18px] font-bold tracking-tight">No matches</h3>
+            <p className="mt-1 max-w-[240px] text-[14px] text-ink-2">Try another search or loosen your filters.</p>
+            <motion.button
+              whileTap={{ scale: 0.95 }}
+              onClick={() => onFilters(DEFAULT_FILTERS)}
+              className="mt-4 rounded-full bg-ink px-5 py-2.5 text-[14px] font-bold text-paper"
+            >
+              Clear filters
+            </motion.button>
+          </motion.div>
+        ) : visible.length === 0 ? (
           <EmptyState tab={tab} hasAny={items.length > 0} onAdd={onAdd} />
         ) : (
           <ul className="flex flex-col gap-2.5">
