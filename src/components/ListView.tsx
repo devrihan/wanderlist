@@ -1,6 +1,6 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { Search, Settings2, SlidersHorizontal, Sun, UserPlus, X } from 'lucide-react'
-import { memo, useMemo } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import { tap } from '../lib/haptics'
 import { activeCount, applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from '../lib/filters'
 import type { Invite } from '../lib/store'
@@ -28,6 +28,40 @@ interface Props {
   incoming: Invite[]
   onBuddies: () => void
   onRespond: (rowId: string, accept: boolean) => void
+  /** Private mode: hide buddies, profile and greeting. */
+  guest?: boolean
+  /** Fired after holding the heading for `holdMs`. */
+  onHold?: () => void
+  holdMs?: number
+}
+
+/** Long-press without movement; no visual hint. */
+function useHold(onHold: (() => void) | undefined, ms: number) {
+  const t = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const cancel = () => {
+    clearTimeout(t.current)
+    start.current = null
+  }
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (!onHold) return
+      start.current = { x: e.clientX, y: e.clientY }
+      clearTimeout(t.current)
+      t.current = setTimeout(() => {
+        start.current = null
+        onHold()
+      }, ms)
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const s = start.current
+      if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > 12) cancel()
+    },
+    onPointerUp: cancel,
+    onPointerLeave: cancel,
+    onPointerCancel: cancel,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  }
 }
 
 export function weekendLabel(now: Date) {
@@ -40,7 +74,8 @@ export function weekendLabel(now: Date) {
 
 export const ListView = memo(function ListView(props: Props) {
   const { items, now, onOpen, onToggle, onDelete, onAdd, onSettings, tab, onTab, filters, onFilters, onOpenFilters } = props
-  const { me, profiles, buddies, incoming, onBuddies, onRespond } = props
+  const { me, profiles, buddies, incoming, onBuddies, onRespond, guest, onHold, holdMs = 1000 } = props
+  const hold = useHold(onHold, holdMs)
 
   const todo = items.filter((i) => !i.done)
   const done = items.filter((i) => i.done)
@@ -81,6 +116,7 @@ export const ListView = memo(function ListView(props: Props) {
             {weekendLabel(now)}
           </motion.div>
           <div className="flex items-center gap-2">
+            {!guest && (
             <motion.button
               initial={{ opacity: 0, scale: 0.8 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -110,6 +146,7 @@ export const ListView = memo(function ListView(props: Props) {
                 </motion.span>
               )}
             </motion.button>
+            )}
             <motion.button
               whileTap={{ scale: 0.9, rotate: -30 }}
               onClick={() => {
@@ -130,14 +167,15 @@ export const ListView = memo(function ListView(props: Props) {
           transition={{ delay: 0.1 }}
           className="mt-6 text-[14px] font-semibold text-ink-2"
         >
-          Hey <span className="text-ink">@{me.username}</span> 👋
+          {guest ? 'Hey there 👋' : <>Hey <span className="text-ink">@{me.username}</span> 👋</>}
         </motion.div>
 
         <motion.h1
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05, type: 'spring', stiffness: 300, damping: 30 }}
-          className="mt-1 text-[40px] leading-[1.02] font-extrabold tracking-[-0.035em]"
+          className="mt-1 text-[40px] leading-[1.02] font-extrabold tracking-[-0.035em] select-none [-webkit-touch-callout:none]"
+          {...hold}
         >
           Where to
           <br />

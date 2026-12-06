@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { BellRing, Send } from 'lucide-react'
+import { BellRing, EyeOff, Send } from 'lucide-react'
 import { useState } from 'react'
 import { tap } from '../lib/haptics'
 import { WEEKDAYS, WEEKDAYS_LONG, type Item, type Settings } from '../lib/types'
@@ -17,9 +17,11 @@ interface Props {
   onRequestPermission: () => void
   stats: { total: number; done: number }
   hasBuddies: boolean
+  /** Private mode controls. Left out while private mode is on, so the section doesn't exist. */
+  privacy?: { hasPin: boolean; onSetPin: () => void; onRemovePin: () => void }
 }
 
-export function SettingsSheet({ open, onClose, settings, onChange, picks, permission, onTest, onRequestPermission, stats, hasBuddies }: Props) {
+export function SettingsSheet({ open, onClose, settings, onChange, picks, permission, onTest, onRequestPermission, stats, hasBuddies, privacy }: Props) {
   const [sent, setSent] = useState<'idle' | 'sent' | 'fail'>('idle')
   const set = (patch: Partial<Settings>) => {
     tap()
@@ -178,6 +180,46 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
             {sent === 'sent' ? 'Arriving in 3 seconds…' : sent === 'fail' ? 'Only works in the Android app' : 'Send a test notification'}
           </motion.button>
         </motion.div>
+
+        {privacy && (
+          <div className="mt-2 rounded-[22px] bg-white p-4 card-shadow">
+            <div className="flex items-center gap-3.5">
+              <div className="grid size-11 place-items-center rounded-2xl bg-ink/[0.06] text-ink-2">
+                <EyeOff className="size-5" />
+              </div>
+              <div className="flex-1">
+                <div className="text-[15px] font-bold">Private mode</div>
+                <div className="text-[13px] text-ink-2">{privacy.hasPin ? 'PIN set' : 'Set a PIN to start'}</div>
+              </div>
+            </div>
+            <p className="mt-3 text-[13px] leading-snug text-ink-2">
+              Hold the <b className="text-ink">Where to next?</b> heading for 1 second to hide your list, buddies and profile. To bring
+              them back, hold it for 2 seconds and enter your PIN.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <button
+                onClick={() => {
+                  tap()
+                  privacy.onSetPin()
+                }}
+                className="h-10 flex-1 rounded-xl bg-ink text-[13.5px] font-bold text-paper"
+              >
+                {privacy.hasPin ? 'Change PIN' : 'Set a PIN'}
+              </button>
+              {privacy.hasPin && (
+                <button
+                  onClick={() => {
+                    tap()
+                    privacy.onRemovePin()
+                  }}
+                  className="h-10 flex-1 rounded-xl bg-paper-2 text-[13.5px] font-bold text-ink-2"
+                >
+                  Remove PIN
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="mt-2 grid grid-cols-2 gap-3">
           <Stat value={stats.total - stats.done} label="To explore" />

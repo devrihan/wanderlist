@@ -8,16 +8,24 @@ import { FilterSheet } from './components/FilterSheet'
 import { ItemSheet } from './components/ItemSheet'
 import { ListView } from './components/ListView'
 import { Onboarding } from './components/Onboarding'
+import { PinPad } from './components/PinPad'
 import { SettingsSheet } from './components/SettingsSheet'
 import { SignInScreen } from './components/SignInScreen'
 import { TabBar, type Tab } from './components/TabBar'
 import { Toast, type ToastData } from './components/Toast'
 import { WeekendView } from './components/WeekendView'
 import { signOut, useSession } from './lib/auth'
+import { useDecoy } from './lib/decoy'
 import { applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from './lib/filters'
 import { ensurePermission, isNative, permissionState, sendTest } from './lib/notify'
+import { thud } from './lib/haptics'
+import { usePrivacy } from './lib/privacy'
 import { useStore } from './lib/store'
 import type { Item } from './lib/types'
+
+const NONE: never[] = []
+const NO_PROFILES = {}
+const NO_INVITES: never[] = []
 
 export default function App() {
   const { session, loading } = useSession()
@@ -61,7 +69,13 @@ function Main({ user }: { user: User }) {
     toastTimer.current = setTimeout(() => setToast(null), action ? 4500 : 2600)
   }, [])
 
-  const s = useStore(user.id, user.email ?? '', showToast)
+  const privacy = usePrivacy()
+  const priv = privacy.on
+  const real = useStore(user.id, user.email ?? '', showToast, priv)
+  const decoy = useDecoy(user.id, real.now)
+  // What the screens show: the real store, or a blank throwaway one in private mode.
+  const s = priv ? { ...real, ...decoy } : real
+  const [pin, setPin] = useState<null | 'set' | 'set-on' | 'unlock'>(null)
   const [tab, setTab] = useState<Tab>('list')
   const [sheet, setSheet] = useState<null | 'item' | 'settings' | 'filters' | 'buddies'>(null)
   const [editing, setEditing] = useState<Item | null>(null)
@@ -76,8 +90,10 @@ function Main({ user }: { user: User }) {
   // Native wiring: permission state, notification taps, back button, resume.
   const sheetRef = useRef(sheet)
   const tabRef = useRef(tab)
+  const pinRef = useRef(pin)
   sheetRef.current = sheet
   tabRef.current = tab
+  pinRef.current = pin
   useEffect(() => {
     refreshPermission()
     if (!isNative) return
@@ -87,7 +103,8 @@ function Main({ user }: { user: User }) {
         setTab('weekend')
       }),
       CapApp.addListener('backButton', () => {
-        if (sheetRef.current) setSheet(null)
+        if (pinRef.current) setPin(null)
+        else if (sheetRef.current) setSheet(null)
         else if (tabRef.current !== 'list') setTab('list')
         else CapApp.minimizeApp()
       }),
@@ -152,9 +169,41 @@ function Main({ user }: { user: User }) {
     [showToast],
   )
 
-  const buddyProfiles = useMemo(() => s.buddies.map((b) => b.profile), [s.buddies])
+  const realBuddies = useMemo(() => real.buddies.map((b) => b.profile), [real.buddies])
+  const buddyProfiles = priv ? NONE : realBuddies
 
-  if (!s.ready || (!s.myProfile && !s.loaded)) return <Splash />
+  // Switching in/out of private mode starts from a clean, neutral view.
+  const resetView = useCallback(() => {
+    setSheet(null)
+    setEditing(null)
+    setTab('list')
+    setListTab('todo')
+    setFilters(DEFAULT_FILTERS)
+    window.scrollTo({ top: 0 })
+  }, [])
+  const enterPrivate = useCallback(() => {
+    thud()
+    resetView()
+    privacy.enable()
+  }, [resetView, privacy])
+  const unlock = useCallback(
+    async (code: string) => {
+      const ok = await privacy.unlock(code)
+      if (ok) {
+        resetView()
+        decoy.reset()
+      }
+      return ok
+    },
+    [privacy, resetView, decoy],
+  )
+  const onHold = useCallback(() => {
+    if (priv) setPin('unlock')
+    else if (privacy.hasPin) enterPrivate()
+    else setPin('set-on')
+  }, [priv, privacy.hasPin, enterPrivate])
+
+  if (!privacy.ready || !s.ready || (!s.myProfile && !s.loaded)) return <Splash />
 
   if (!s.myProfile) {
     return (
@@ -177,6 +226,7 @@ function Main({ user }: { user: User }) {
   }
 
   const me = s.myProfile
+  const profiles = priv ? NO_PROFILES : s.profiles
 
   if (!me.username) {
     return (
@@ -192,7 +242,15 @@ function Main({ user }: { user: User }) {
 
   return (
     <div className="grain relative mx-auto min-h-full max-w-lg">
-      <main className="relative z-[1]">
+      <AnimatePresence mode="wait" initial={false}>
+      <motion.main
+        key={priv ? 'private' : 'real'}
+        className="relative z-[1]"
+        initial={{ opacity: 0, scale: 0.985 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.15, ease: 'easeIn' } }}
+        transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
+      >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={tab}
@@ -216,11 +274,14 @@ function Main({ user }: { user: User }) {
                 onFilters={setFilters}
                 onOpenFilters={openFilters}
                 me={me}
-                profiles={s.profiles}
+                profiles={profiles}
                 buddies={buddyProfiles}
-                incoming={s.incoming}
+                incoming={priv ? NO_INVITES : s.incoming}
                 onBuddies={openBuddies}
                 onRespond={respond}
+                guest={priv}
+                onHold={onHold}
+                holdMs={priv ? 2000 : 1000}
               />
             ) : (
               <WeekendView
@@ -236,12 +297,13 @@ function Main({ user }: { user: User }) {
                 onSettings={openSettings}
                 onEnableNotifications={requestPermission}
                 me={me.id}
-                profiles={s.profiles}
+                profiles={profiles}
               />
             )}
           </motion.div>
         </AnimatePresence>
-      </main>
+      </motion.main>
+      </AnimatePresence>
 
       <TabBar
         tab={tab}
@@ -266,7 +328,7 @@ function Main({ user }: { user: User }) {
             const first = s.items.length === 0
             s.add(data)
             showToast(`Added “${data.title}”`)
-            if (first && permission === 'prompt') setTimeout(requestPermission, 700)
+            if (first && !priv && permission === 'prompt') setTimeout(requestPermission, 700)
           }
           setSheet(null)
         }}
@@ -293,18 +355,30 @@ function Main({ user }: { user: User }) {
         settings={s.settings}
         onChange={async (next) => {
           s.setSettings(next)
-          if (next.enabled && !s.settings.enabled && permission !== 'granted') requestPermission()
+          if (!priv && next.enabled && !s.settings.enabled && permission !== 'granted') requestPermission()
         }}
         picks={s.picks}
         permission={permission}
         onTest={() => sendTest(s.picks)}
         onRequestPermission={requestPermission}
         stats={{ total: s.items.length, done: s.items.filter((i) => i.done).length }}
-        hasBuddies={s.buddies.length > 0}
+        hasBuddies={buddyProfiles.length > 0}
+        privacy={
+          priv
+            ? undefined
+            : {
+                hasPin: privacy.hasPin,
+                onSetPin: () => setPin('set'),
+                onRemovePin: () => {
+                  privacy.removePin()
+                  showToast('PIN removed')
+                },
+              }
+        }
       />
 
       <BuddiesSheet
-        open={sheet === 'buddies'}
+        open={sheet === 'buddies' && !priv}
         onClose={() => setSheet(null)}
         me={me}
         buddies={s.buddies}
@@ -319,6 +393,22 @@ function Main({ user }: { user: User }) {
           signOut()
         }}
         toast={showToast}
+      />
+
+      <PinPad
+        open={pin !== null}
+        mode={pin === 'unlock' ? 'unlock' : 'set'}
+        onClose={() => setPin(null)}
+        onUnlock={unlock}
+        onSet={async (code) => {
+          if (pin === 'set-on') {
+            resetView()
+            await privacy.setPin(code, true)
+          } else {
+            await privacy.setPin(code)
+            showToast('PIN saved 🔒')
+          }
+        }}
       />
     </div>
   )

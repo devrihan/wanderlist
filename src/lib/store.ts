@@ -59,7 +59,8 @@ export interface Invite {
   profile?: Profile
 }
 
-export function useStore(me: string, myEmail: string, onError: (msg: string) => void) {
+/** `paused`: private mode is on — cancel reminders (their text names real plans). */
+export function useStore(me: string, myEmail: string, onError: (msg: string) => void, paused = false) {
   const [ready, setReady] = useState(false)
   const [items, setItems] = useState<Item[]>([])
   const [profiles, setProfiles] = useState<Record<string, Profile>>({})
@@ -208,9 +209,9 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
     save('overrides', overrides)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
-      reschedule(pool, settings, overrides).catch(() => {})
-    }, 800)
-  }, [items, pool, settings, overrides, ready, cacheKey])
+      reschedule(pool, paused ? { ...settings, enabled: false } : settings, overrides).catch(() => {})
+    }, paused ? 0 : 800)
+  }, [items, pool, settings, overrides, ready, cacheKey, paused])
 
   const anchor = useMemo(() => cycleAnchor(settings.weekday, now), [settings.weekday, now])
   const anchorKey = dateKey(anchor)
