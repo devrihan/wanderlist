@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { CatArt } from './CatArt'
 import { Bell, BellOff, Check, ChevronRight, Dices, Navigation, RefreshCw, Sparkles } from 'lucide-react'
 import { mapsUrl } from '../lib/ai'
 import { forwardRef, memo, useState } from 'react'
@@ -132,7 +133,7 @@ export const WeekendView = memo(function WeekendView(p: Props) {
             onClick={p.onAdd}
             className="mt-1 w-full rounded-[24px] border-2 border-dashed border-line py-8 text-center"
           >
-            <div className="text-3xl">🗺️</div>
+            <CatArt name="map" size={44} className="mx-auto" />
             <div className="mt-2 text-[15px] font-bold">Add a few spots</div>
             <div className="mt-0.5 text-[13px] text-ink-2">We'll pick from them every week.</div>
           </motion.button>
@@ -154,7 +155,7 @@ export const WeekendView = memo(function WeekendView(p: Props) {
             if (!notifOk && p.settings.enabled) p.onEnableNotifications()
             else p.onSettings()
           }}
-          className="mt-5 flex w-full items-center gap-3.5 rounded-[22px] bg-white p-4 text-left card-shadow"
+          className="mt-5 flex w-full items-center gap-3.5 rounded-[22px] bg-surface p-4 text-left card-shadow"
         >
           <div
             className={`grid size-11 place-items-center rounded-2xl ${p.settings.enabled && notifOk ? 'bg-accent/12 text-accent' : 'bg-paper-2 text-ink-3'}`}
@@ -204,11 +205,11 @@ const PickCard = forwardRef<
       animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }}
       exit={{ opacity: 0, x: index % 2 ? -60 : 60, rotate: index % 2 ? -6 : 6, scale: 0.9, transition: { duration: 0.22 } }}
       transition={{ type: 'spring', stiffness: 320, damping: 28, delay: 0.08 + index * 0.07 }}
-      className="rounded-[24px] bg-white p-4 card-shadow"
+      className="rounded-[24px] bg-surface p-4 card-shadow"
     >
       <div className="flex items-start gap-3.5">
         <div className="grid size-14 shrink-0 place-items-center rounded-[18px] text-[26px]" style={{ background: c.tint }}>
-          {c.emoji}
+          <CatArt name={item.category} size={36} />
         </div>
         <div className="min-w-0 flex-1 pt-0.5">
           <div className="flex items-center gap-2">

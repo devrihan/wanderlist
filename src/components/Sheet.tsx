@@ -22,7 +22,8 @@ export function Sheet({ open, onClose, children, title }: Props) {
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center">
           <motion.div
-            className="absolute inset-0 bg-ink/40"
+            className="absolute inset-0"
+            style={{ background: 'var(--scrim)' }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -32,7 +33,7 @@ export function Sheet({ open, onClose, children, title }: Props) {
           <motion.div
             role="dialog"
             aria-modal="true"
-            className="relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[32px] bg-paper shadow-2xl will-change-transform"
+            className="relative flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-[32px] glass-sheet will-change-transform"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}

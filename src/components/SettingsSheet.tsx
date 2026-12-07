@@ -1,9 +1,11 @@
 import { motion } from 'framer-motion'
-import { BellRing, EyeOff, Send } from 'lucide-react'
+import { BellRing, EyeOff, Moon, Send, Smartphone, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { tap } from '../lib/haptics'
+import type { ThemePref } from '../lib/theme'
 import { WEEKDAYS, WEEKDAYS_LONG, type Item, type Settings } from '../lib/types'
 import { formatTime, joinNames } from '../lib/weekend'
+import { CatArt } from './CatArt'
 import { Sheet } from './Sheet'
 
 interface Props {
@@ -19,9 +21,17 @@ interface Props {
   hasBuddies: boolean
   /** Private mode controls. Left out while private mode is on, so the section doesn't exist. */
   privacy?: { hasPin: boolean; onSetPin: () => void; onRemovePin: () => void }
+  theme: ThemePref
+  onTheme: (t: ThemePref) => void
 }
 
-export function SettingsSheet({ open, onClose, settings, onChange, picks, permission, onTest, onRequestPermission, stats, hasBuddies, privacy }: Props) {
+const THEMES = [
+  { id: 'light' as const, label: 'Light', Icon: Sun },
+  { id: 'dark' as const, label: 'Dark', Icon: Moon },
+  { id: 'system' as const, label: 'System', Icon: Smartphone },
+]
+
+export function SettingsSheet({ open, onClose, settings, onChange, picks, permission, onTest, onRequestPermission, stats, hasBuddies, privacy, theme, onTheme }: Props) {
   const [sent, setSent] = useState<'idle' | 'sent' | 'fail'>('idle')
   const set = (patch: Partial<Settings>) => {
     tap()
@@ -35,13 +45,45 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
       onClose={onClose}
       title={
         <h2 className="text-[26px] font-bold tracking-tight">
-          Weekend <span className="font-serif text-[30px] font-normal text-accent italic">nudge</span>
+          Your <span className="font-serif text-[30px] font-normal text-accent italic">settings</span>
         </h2>
       }
     >
       <div className="flex flex-col gap-4 pt-2 pb-2">
+        {/* appearance */}
+        <div>
+          <Label>Appearance</Label>
+          <div className="glass flex rounded-[20px] p-1.5">
+            {THEMES.map(({ id, label, Icon }) => {
+              const active = theme === id
+              return (
+                <button
+                  key={id}
+                  aria-pressed={active}
+                  onClick={() => {
+                    tap()
+                    onTheme(id)
+                  }}
+                  className={`relative flex h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-[15px] text-[12.5px] font-bold transition-colors ${active ? 'text-ink' : 'text-ink-3'}`}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="theme-pill"
+                      className="absolute inset-0 rounded-[15px] bg-surface card-shadow"
+                      transition={{ type: 'spring', stiffness: 500, damping: 36 }}
+                    />
+                  )}
+                  <Icon className="relative size-[18px]" />
+                  <span className="relative">{label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <Label>Weekend nudge</Label>
         {/* toggle */}
-        <div className="flex items-center gap-3.5 rounded-[22px] bg-white p-4 card-shadow">
+        <div className="flex items-center gap-3.5 rounded-[22px] bg-surface p-4 card-shadow">
           <div className="grid size-11 place-items-center rounded-2xl bg-accent/12 text-accent">
             <BellRing className="size-5" />
           </div>
@@ -64,7 +106,7 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
         {permission === 'prompt' && settings.enabled && (
           <button
             onClick={onRequestPermission}
-            className="rounded-2xl bg-accent px-4 py-3 text-[14px] font-bold text-white shadow-lg shadow-accent/25"
+            className="rounded-2xl gel px-4 py-3 text-[14px] font-bold text-white"
           >
             Allow notifications
           </button>
@@ -84,12 +126,12 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
                     key={d}
                     whileTap={{ scale: 0.88 }}
                     onClick={() => set({ weekday: i })}
-                    className={`relative grid aspect-square flex-1 place-items-center rounded-2xl text-[13px] font-bold ${active ? 'text-white' : 'bg-white text-ink-2 card-shadow'}`}
+                    className={`relative grid aspect-square flex-1 place-items-center rounded-2xl text-[13px] font-bold ${active ? 'text-white' : 'bg-surface text-ink-2 card-shadow'}`}
                   >
                     {active && (
                       <motion.span
                         layoutId="day-pill"
-                        className="absolute inset-0 rounded-2xl bg-accent shadow-lg shadow-accent/30"
+                        className="gel absolute inset-0 rounded-2xl"
                         transition={{ type: 'spring', stiffness: 500, damping: 34 }}
                       />
                     )}
@@ -125,7 +167,7 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
                     {settings.picks === n && (
                       <motion.span
                         layoutId="picks-pill"
-                        className="absolute inset-0 rounded-xl bg-white card-shadow"
+                        className="absolute inset-0 rounded-xl bg-surface card-shadow"
                         transition={{ type: 'spring', stiffness: 500, damping: 36 }}
                       />
                     )}
@@ -137,8 +179,8 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
           </div>
 
           {hasBuddies && (
-            <div className="flex items-center gap-3.5 rounded-[22px] bg-white p-4 card-shadow">
-              <div className="grid size-11 place-items-center rounded-2xl bg-paper-2 text-xl">👯</div>
+            <div className="flex items-center gap-3.5 rounded-[22px] bg-surface p-4 card-shadow">
+              <div className="grid size-11 place-items-center rounded-2xl bg-paper-2"><CatArt name="map" size={26} /></div>
               <div className="flex-1">
                 <div className="text-[15px] font-bold">Include buddies' spots</div>
                 <div className="text-[13px] text-ink-2">Mix their ideas into your weekend picks</div>
@@ -151,12 +193,12 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
           <div>
             <Label>Preview</Label>
             <div className="rounded-[20px] bg-ink/[0.04] p-3">
-              <div className="rounded-2xl bg-white p-3.5 card-shadow">
+              <div className="rounded-2xl bg-surface p-3.5 card-shadow">
                 <div className="flex items-center gap-2 text-[11.5px] text-ink-3">
                   <span className="grid size-4 place-items-center rounded-full bg-accent text-[9px] text-white">●</span>
                   Wanderlist · {WEEKDAYS[settings.weekday]} {formatTime(settings.hour, settings.minute)}
                 </div>
-                <div className="mt-1.5 text-[14px] font-bold">Weekend is coming ✨</div>
+                <div className="mt-1.5 text-[14px] font-bold">Weekend is coming</div>
                 <div className="text-[13px] leading-snug text-ink-2">
                   {picks.length
                     ? `How about ${joinNames(picks.map((p) => p.title))}?`
@@ -182,7 +224,7 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
         </motion.div>
 
         {privacy && (
-          <div className="mt-2 rounded-[22px] bg-white p-4 card-shadow">
+          <div className="mt-2 rounded-[22px] bg-surface p-4 card-shadow">
             <div className="flex items-center gap-3.5">
               <div className="grid size-11 place-items-center rounded-2xl bg-ink/[0.06] text-ink-2">
                 <EyeOff className="size-5" />
@@ -233,7 +275,7 @@ export function SettingsSheet({ open, onClose, settings, onChange, picks, permis
 
 function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <div className="rounded-[20px] bg-white p-4 card-shadow">
+    <div className="rounded-[20px] bg-surface p-4 card-shadow">
       <div className="font-serif text-[34px] leading-none">{value}</div>
       <div className="mt-1 text-[12px] font-semibold text-ink-3">{label}</div>
     </div>

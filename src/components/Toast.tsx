@@ -17,7 +17,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastData | null; onDismiss
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 20, opacity: 0, scale: 0.95 }}
             transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-            className="pointer-events-auto flex max-w-sm items-center gap-3 rounded-2xl bg-ink py-2.5 pr-2.5 pl-4 text-[14px] font-medium text-paper shadow-2xl"
+            className="pointer-events-auto flex max-w-sm items-center gap-3 glass-strong rounded-2xl py-2.5 pr-2.5 pl-4 text-[14px] font-semibold text-ink"
           >
             <span className="truncate">{toast.message}</span>
             {toast.action && (
@@ -26,7 +26,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastData | null; onDismiss
                   toast.action!.run()
                   onDismiss()
                 }}
-                className="shrink-0 rounded-xl bg-white/12 px-3 py-1.5 text-[13px] font-bold text-accent-2"
+                className="shrink-0 rounded-xl bg-accent/15 px-3 py-1.5 text-[13px] font-bold text-accent-ink"
               >
                 {toast.action.label}
               </button>

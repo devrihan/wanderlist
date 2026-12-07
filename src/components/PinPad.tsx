@@ -146,7 +146,7 @@ function Key({ children, onClick, label, subtle }: { children: React.ReactNode; 
       whileTap={{ scale: 0.9 }}
       onClick={onClick}
       aria-label={label}
-      className={`grid h-16 place-items-center rounded-2xl text-[24px] font-bold ${subtle ? 'text-ink-2' : 'bg-white card-shadow'}`}
+      className={`grid h-16 place-items-center rounded-2xl text-[24px] font-bold ${subtle ? 'text-ink-2' : 'bg-surface card-shadow'}`}
     >
       {children}
     </motion.button>

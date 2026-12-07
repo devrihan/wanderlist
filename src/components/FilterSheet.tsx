@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { CatArt } from './CatArt'
 import { MapPin } from 'lucide-react'
 import { tap } from '../lib/haptics'
 import { activeCount, DEFAULT_FILTERS, SORTS, type Filters } from '../lib/filters'
@@ -47,7 +48,7 @@ export function FilterSheet({ open, onClose, filters, onChange, resultCount, peo
       <div className="flex flex-col gap-5 pt-2 pb-2">
         <div>
           <Label>Sort by</Label>
-          <div className="overflow-hidden rounded-[22px] bg-white card-shadow">
+          <div className="overflow-hidden rounded-[22px] bg-surface card-shadow">
             {SORTS.map((s, i) => {
               const on = filters.sort === s.id
               return (
@@ -93,13 +94,13 @@ export function FilterSheet({ open, onClose, filters, onChange, resultCount, peo
                   }
                   className="flex flex-col items-center gap-1 rounded-2xl border-[1.5px] px-2 py-3 text-[13px] font-semibold transition-colors"
                   style={{
-                    background: on ? c.tint : 'white',
+                    background: on ? c.tint : 'var(--color-surface)',
                     borderColor: on ? c.ink : 'var(--color-line)',
                     color: on ? c.ink : 'var(--color-ink-2)',
                   }}
                 >
                   <motion.span className="text-2xl leading-none" animate={{ scale: on ? 1.15 : 1 }}>
-                    {c.emoji}
+                    <CatArt name={c.id} size={22} />
                   </motion.span>
                   {c.label}
                 </motion.button>
@@ -121,7 +122,7 @@ export function FilterSheet({ open, onClose, filters, onChange, resultCount, peo
                     onClick={() =>
                       set({ owners: on ? filters.owners.filter((x) => x !== p.id) : [...filters.owners, p.id] })
                     }
-                    className={`flex shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-4 pl-1.5 text-[13.5px] font-bold transition-colors ${on ? 'border-ink bg-ink text-paper' : 'border-line bg-white text-ink-2'}`}
+                    className={`flex shrink-0 items-center gap-2 rounded-full border-[1.5px] py-1.5 pr-4 pl-1.5 text-[13.5px] font-bold transition-colors ${on ? 'border-ink bg-ink text-paper' : 'border-line bg-surface text-ink-2'}`}
                   >
                     <Avatar profile={p} size={28} />
                     {p.id === me ? 'Me' : `@${p.username}`}
@@ -134,7 +135,7 @@ export function FilterSheet({ open, onClose, filters, onChange, resultCount, peo
 
         <button
           onClick={() => set({ withLocation: !filters.withLocation })}
-          className="flex items-center gap-3.5 rounded-[22px] bg-white p-4 text-left card-shadow"
+          className="flex items-center gap-3.5 rounded-[22px] bg-surface p-4 text-left card-shadow"
         >
           <div className="grid size-10 place-items-center rounded-2xl bg-paper-2 text-ink-2">
             <MapPin className="size-[18px]" />

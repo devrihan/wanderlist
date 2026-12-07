@@ -1,4 +1,5 @@
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion'
+import { CatArt } from './CatArt'
 import { Check, MapPin, Trash2 } from 'lucide-react'
 import { forwardRef, memo, useEffect, useRef } from 'react'
 import { success, thud } from '../lib/haptics'
@@ -28,7 +29,12 @@ export const ItemCard = memo(forwardRef<HTMLLIElement, Props>(function ItemCard(
   const doneOpacity = useTransform(x, [24, THRESHOLD], [0, 1])
   const doneScale = useTransform(x, [24, THRESHOLD, THRESHOLD * 1.4], [0.6, 1, 1.15])
 
+  // framer-motion still fires onTap at the end of a swipe (the pointer lifts inside the
+  // card), which opened the plan. Remember the drag and swallow that one tap.
+  const dragged = useRef(false)
   const onDragEnd = (_: unknown, info: PanInfo) => {
+    // cleared after the tap handler for this same pointerup has run
+    setTimeout(() => (dragged.current = false), 0)
     if (info.offset.x < -THRESHOLD) {
       thud()
       animate(x, -500, { duration: 0.2 }).then(() => onDelete(item.id))
@@ -68,17 +74,21 @@ export const ItemCard = memo(forwardRef<HTMLLIElement, Props>(function ItemCard(
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.55}
         dragSnapToOrigin={false}
+        onDragStart={() => (dragged.current = true)}
         onDragEnd={onDragEnd}
-        onTap={() => onOpen(item)}
+        onTap={() => {
+          if (dragged.current || Math.abs(x.get()) > 4) return
+          onOpen(item)
+        }}
         whileTap={{ scale: 0.985 }}
-        className="relative flex cursor-pointer items-center gap-3.5 rounded-[22px] bg-white p-3.5 pr-3 card-shadow"
+        className="relative flex cursor-pointer items-center gap-3.5 rounded-[22px] bg-surface p-3.5 pr-3 card-shadow"
       >
         <div className="relative shrink-0">
           <div
             className="grid size-12 place-items-center rounded-2xl text-[22px]"
             style={{ background: c.tint, filter: item.done ? 'grayscale(0.7)' : undefined }}
           >
-            {c.emoji}
+            <CatArt name={item.category} size={30} />
           </div>
           {owner && (
             <span className="absolute -right-1.5 -bottom-1.5">
@@ -143,7 +153,7 @@ function CheckButton({ done, onToggle }: { done: boolean; onToggle: () => void }
         initial={false}
         animate={{
           backgroundColor: done ? '#10b981' : 'rgba(255,255,255,0)',
-          borderColor: done ? '#10b981' : '#d6cfc5',
+          borderColor: done ? '#10b981' : 'var(--color-line)',
           scale: done ? [1, 1.25, 1] : 1,
         }}
         transition={{ duration: 0.35 }}

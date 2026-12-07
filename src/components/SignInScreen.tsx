@@ -1,16 +1,17 @@
 import { motion } from 'framer-motion'
+import { CatArt, type ArtName } from './CatArt'
 import { useState } from 'react'
 import { signInWithGoogle } from '../lib/auth'
 import { tap } from '../lib/haptics'
 import { isConfigured } from '../lib/supabase'
 
-const FLOAT = [
-  { e: '☕', x: '12%', y: '14%', d: 0 },
-  { e: '🗺️', x: '78%', y: '10%', d: 0.4 },
-  { e: '🎨', x: '84%', y: '38%', d: 0.8 },
-  { e: '🌿', x: '8%', y: '42%', d: 1.1 },
-  { e: '🍜', x: '62%', y: '24%', d: 0.6 },
-  { e: '📍', x: '30%', y: '28%', d: 1.4 },
+const FLOAT: { e: ArtName; x: string; y: string; d: number }[] = [
+  { e: 'cafe', x: '12%', y: '14%', d: 0 },
+  { e: 'map', x: '78%', y: '10%', d: 0.4 },
+  { e: 'activity', x: '84%', y: '38%', d: 0.8 },
+  { e: 'nature', x: '8%', y: '42%', d: 1.1 },
+  { e: 'food', x: '62%', y: '24%', d: 0.6 },
+  { e: 'place', x: '30%', y: '28%', d: 1.4 },
 ]
 
 export function SignInScreen() {
@@ -51,7 +52,7 @@ export function SignInScreen() {
         {FLOAT.map((f, i) => (
           <motion.div
             key={f.e}
-            className="absolute grid size-16 place-items-center rounded-[22px] bg-white/85 text-3xl shadow-xl shadow-ink/10 backdrop-blur"
+            className="glass absolute grid size-16 place-items-center rounded-[22px]"
             style={{ left: f.x, top: `calc(${f.y} + var(--sat))` }}
             initial={{ opacity: 0, scale: 0.4, rotate: i % 2 ? 12 : -12 }}
             animate={{ opacity: 1, scale: 1, rotate: i % 2 ? 6 : -6, y: [0, -12, 0] }}
@@ -61,7 +62,7 @@ export function SignInScreen() {
               y: { duration: 3.2 + i * 0.3, repeat: Infinity, ease: 'easeInOut', delay: f.d },
             }}
           >
-            {f.e}
+            <CatArt name={f.e} size={38} />
           </motion.div>
         ))}
       </div>

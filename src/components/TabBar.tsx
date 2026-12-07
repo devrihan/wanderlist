@@ -17,7 +17,7 @@ export function TabBar({ tab, onTab, onAdd, badge }: { tab: Tab; onTab: (t: Tab)
         transition={{ type: 'spring', stiffness: 300, damping: 28, delay: 0.15 }}
         className="pointer-events-auto flex items-center gap-2"
       >
-        <nav className="flex items-center gap-1 rounded-full bg-ink/92 p-1.5 shadow-2xl shadow-ink/30 backdrop-blur-xl">
+        <nav className="glass-strong flex items-center gap-1 rounded-full p-1.5">
           {tabs.map(({ id, label, Icon }) => {
             const active = tab === id
             return (
@@ -27,12 +27,12 @@ export function TabBar({ tab, onTab, onAdd, badge }: { tab: Tab; onTab: (t: Tab)
                   if (!active) tap()
                   onTab(id)
                 }}
-                className={`relative flex h-12 items-center gap-2 rounded-full px-4 text-[14px] font-bold transition-colors ${active ? 'text-ink' : 'text-paper/60'}`}
+                className={`relative flex h-12 items-center gap-2 rounded-full px-4 text-[14px] font-bold transition-colors ${active ? 'text-paper' : 'text-ink-2'}`}
               >
                 {active && (
                   <motion.span
                     layoutId="tab-pill"
-                    className="absolute inset-0 rounded-full bg-paper"
+                    className="absolute inset-0 rounded-full bg-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.25)]"
                     transition={{ type: 'spring', stiffness: 480, damping: 36 }}
                   />
                 )}
@@ -53,7 +53,7 @@ export function TabBar({ tab, onTab, onAdd, badge }: { tab: Tab; onTab: (t: Tab)
             tap()
             onAdd()
           }}
-          className="grid size-[60px] place-items-center rounded-full bg-accent text-white shadow-2xl shadow-accent/40"
+          className="gel grid size-[60px] place-items-center rounded-full text-white"
         >
           <Plus className="size-7" strokeWidth={2.6} />
         </motion.button>

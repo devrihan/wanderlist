@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { CatArt } from './CatArt'
 import { Check, MapPin, RotateCcw, StickyNote, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { tap } from '../lib/haptics'
@@ -100,7 +101,7 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
                   }}
                   className="relative flex flex-col items-center gap-1 rounded-2xl border-[1.5px] px-2 py-3 text-[13px] font-semibold transition-colors"
                   style={{
-                    background: active ? c.tint : 'white',
+                    background: active ? c.tint : 'var(--color-surface)',
                     borderColor: active ? c.ink : 'var(--color-line)',
                     color: active ? c.ink : 'var(--color-ink-2)',
                   }}
@@ -110,7 +111,7 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
                     animate={{ scale: active ? 1.15 : 1, rotate: active ? [0, -12, 8, 0] : 0 }}
                     transition={{ type: 'spring', stiffness: 500, damping: 18 }}
                   >
-                    {c.emoji}
+                    <CatArt name={c.id} size={30} />
                   </motion.span>
                   {c.label}
                 </motion.button>
@@ -163,7 +164,7 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={() => onToggleDone(editing.id)}
-              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-white text-sm font-semibold text-ink-2 card-shadow"
+              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-surface text-sm font-semibold text-ink-2 card-shadow"
             >
               {editing.done ? <RotateCcw className="size-4" /> : <Check className="size-4" />}
               {editing.done ? 'Back to list' : 'Been there'}

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { CatArt } from './CatArt'
 import {
   ArrowUp,
   CalendarCheck,
@@ -53,7 +54,7 @@ function Header({ item, owner, onEdit }: { item: Item; owner?: Profile; onEdit: 
   return (
     <div className="flex items-start gap-3.5">
       <div className="grid size-14 shrink-0 place-items-center rounded-[18px] text-[26px]" style={{ background: c.tint }}>
-        {c.emoji}
+        <CatArt name={item.category} size={36} />
       </div>
       <div className="min-w-0 flex-1 pt-0.5">
         <div className="text-[11px] font-bold tracking-[0.08em] uppercase" style={{ color: c.ink }}>
@@ -81,7 +82,7 @@ function Header({ item, owner, onEdit }: { item: Item; owner?: Profile; onEdit: 
           onEdit()
         }}
         aria-label="Edit spot"
-        className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-ink-2 card-shadow"
+        className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-ink-2 card-shadow"
       >
         <Pencil className="size-4" />
       </motion.button>
@@ -193,7 +194,7 @@ function Body({ item, onToggleDone, onInfo }: { item: Item; onToggleDone: (id: s
                     target="_blank"
                     rel="noreferrer"
                     onClick={() => tap()}
-                    className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 card-shadow active:scale-[0.98]"
+                    className="flex items-center gap-3 rounded-2xl bg-surface px-4 py-3 card-shadow active:scale-[0.98]"
                   >
                     <span className="size-2.5 rounded-full" style={{ background: meta.color }} />
                     <span className="flex-1">
@@ -210,7 +211,7 @@ function Body({ item, onToggleDone, onInfo }: { item: Item; onToggleDone: (id: s
       </AnimatePresence>
 
       {/* AI details */}
-      <section className="rounded-[24px] bg-white p-4 card-shadow">
+      <section className="rounded-[24px] bg-surface p-4 card-shadow">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-[12px] font-bold tracking-[0.08em] text-accent-ink uppercase">
             <Sparkles className="size-3.5" /> Quick guide
@@ -350,7 +351,7 @@ function Chat({ item }: { item: Item }) {
   }
 
   return (
-    <section className="rounded-[24px] bg-white p-4 card-shadow">
+    <section className="rounded-[24px] bg-surface p-4 card-shadow">
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-[12px] font-bold tracking-[0.08em] text-accent-ink uppercase">
           <Sparkles className="size-3.5" /> Ask anything

@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BuddiesSheet } from './components/BuddiesSheet'
+import { CatArt } from './components/CatArt'
 import { FilterSheet } from './components/FilterSheet'
 import { ItemSheet } from './components/ItemSheet'
 import { ListView } from './components/ListView'
@@ -21,6 +22,7 @@ import { applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from './lib
 import { ensurePermission, isNative, permissionState, sendTest } from './lib/notify'
 import { thud } from './lib/haptics'
 import { usePrivacy } from './lib/privacy'
+import { useTheme } from './lib/theme'
 import { useStore } from './lib/store'
 import type { Item, Profile } from './lib/types'
 
@@ -71,6 +73,7 @@ function Main({ user }: { user: User }) {
   }, [])
 
   const privacy = usePrivacy()
+  const theme = useTheme()
   const priv = privacy.on
   const real = useStore(user.id, user.email ?? '', showToast, priv)
   const decoy = useDecoy(user.id, real.now)
@@ -215,7 +218,7 @@ function Main({ user }: { user: User }) {
     return (
       <div className="grid h-full place-items-center px-8 text-center">
         <div>
-          <div className="text-4xl">📡</div>
+          <CatArt name="offline" size={56} className="mx-auto" />
           <h2 className="mt-3 text-[20px] font-bold">Can't reach Wanderlist</h2>
           <p className="mt-1 text-[14px] text-ink-2">Check your connection and try again.</p>
           <div className="mt-5 flex justify-center gap-2">
@@ -382,6 +385,8 @@ function Main({ user }: { user: User }) {
         onRequestPermission={requestPermission}
         stats={{ total: s.items.length, done: s.items.filter((i) => i.done).length }}
         hasBuddies={buddyProfiles.length > 0}
+        theme={theme.pref}
+        onTheme={theme.set}
         privacy={
           priv
             ? undefined

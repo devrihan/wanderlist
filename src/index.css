@@ -1,24 +1,124 @@
 @import 'tailwindcss';
 
+/* `dark:` utilities follow the .dark class on <html> (set from Settings), not the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
   --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
 
-  --color-paper: #f6f1ea;
-  --color-paper-2: #efe8de;
-  --color-ink: #1c1917;
-  --color-ink-2: #57534e;
-  --color-ink-3: #a8a29e;
-  --color-line: #e7dfd4;
-  --color-accent: #ff4f8b;
-  --color-accent-2: #ff8ab3;
-  --color-accent-ink: #be185d;
+  --color-paper: var(--t-paper);
+  --color-paper-2: var(--t-paper-2);
+  --color-ink: var(--t-ink);
+  --color-ink-2: var(--t-ink-2);
+  --color-ink-3: var(--t-ink-3);
+  --color-line: var(--t-line);
+  --color-surface: var(--t-surface);
+  --color-accent: var(--t-accent);
+  --color-accent-2: var(--t-accent-2);
+  --color-accent-ink: var(--t-accent-ink);
 }
 
+/* ── light ─────────────────────────────────────────────────────────────── */
 :root {
   --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
   color-scheme: light;
+
+  --t-paper: #f6f1ea;
+  --t-paper-2: rgb(120 100 80 / 0.09);
+  --t-ink: #1c1917;
+  --t-ink-2: #57534e;
+  --t-ink-3: #8f8780;
+  --t-line: rgb(120 100 80 / 0.16);
+  --t-surface: rgb(255 255 255 / 0.74);
+  --t-accent: #ff4f8b;
+  --t-accent-2: #ff8ab3;
+  --t-accent-ink: #be185d;
+
+  /* glass */
+  --glass-bg: rgb(255 255 255 / 0.55);
+  --glass-strong: rgb(255 255 255 / 0.78);
+  --glass-rim: rgb(255 255 255 / 0.75);
+  --glass-edge: rgb(120 100 80 / 0.12);
+  --glass-hi: rgb(255 255 255 / 0.95);
+  --glass-shadow: rgb(70 40 30 / 0.2);
+  --sheen: rgb(255 255 255 / 0.65);
+  --scrim: rgb(28 25 23 / 0.32);
+  --sheet-bg: rgb(250 246 241 / 0.82);
+
+  /* ambient light behind the glass */
+  --amb-1: rgb(255 79 139 / 0.2);
+  --amb-2: rgb(183 148 255 / 0.2);
+  --amb-3: rgb(255 210 122 / 0.24);
+
+  /* categories: soft tile + strong ink */
+  --cat-place-tint: #ffe0ec;
+  --cat-place-ink: #be185d;
+  --cat-cafe-tint: #f1e4d3;
+  --cat-cafe-ink: #8a5a2b;
+  --cat-food-tint: #ffe9b8;
+  --cat-food-ink: #a16207;
+  --cat-activity-tint: #e6deff;
+  --cat-activity-ink: #6d28d9;
+  --cat-nature-tint: #ddf3e4;
+  --cat-nature-ink: #15803d;
+  --cat-other-tint: #e3ecf7;
+  --cat-other-ink: #1d4ed8;
+}
+
+/* ── dark: deep ink with lit glass ─────────────────────────────────────── */
+.dark {
+  color-scheme: dark;
+
+  --t-paper: #09090f;
+  --t-paper-2: rgb(255 255 255 / 0.07);
+  --t-ink: #f5f2f8;
+  --t-ink-2: #b8b3c4;
+  --t-ink-3: #827d8f;
+  --t-line: rgb(255 255 255 / 0.11);
+  --t-surface: rgb(255 255 255 / 0.055);
+  --t-accent: #ff5c96;
+  --t-accent-2: #ff8ab3;
+  --t-accent-ink: #ff8fb8;
+
+  --glass-bg: rgb(28 26 40 / 0.5);
+  --glass-strong: rgb(30 28 42 / 0.78);
+  --glass-rim: rgb(255 255 255 / 0.14);
+  --glass-edge: rgb(255 255 255 / 0.08);
+  --glass-hi: rgb(255 255 255 / 0.2);
+  --glass-shadow: rgb(0 0 0 / 0.55);
+  --sheen: rgb(255 255 255 / 0.07);
+  --scrim: rgb(0 0 0 / 0.55);
+  --sheet-bg: rgb(20 19 30 / 0.78);
+
+  --amb-1: rgb(255 79 139 / 0.24);
+  --amb-2: rgb(124 92 255 / 0.3);
+  --amb-3: rgb(56 189 248 / 0.14);
+
+  --cat-place-tint: rgb(255 92 150 / 0.16);
+  --cat-place-ink: #ff9cc0;
+  --cat-cafe-tint: rgb(214 160 108 / 0.16);
+  --cat-cafe-ink: #e8bd8f;
+  --cat-food-tint: rgb(250 204 21 / 0.14);
+  --cat-food-ink: #fcd34d;
+  --cat-activity-tint: rgb(167 139 250 / 0.18);
+  --cat-activity-ink: #c4b5fd;
+  --cat-nature-tint: rgb(74 222 128 / 0.14);
+  --cat-nature-ink: #86efac;
+  --cat-other-tint: rgb(96 165 250 / 0.16);
+  --cat-other-ink: #93c5fd;
+
+  /* status colours used by Tailwind utilities */
+  --color-emerald-50: rgb(16 185 129 / 0.14);
+  --color-emerald-600: #34d399;
+  --color-emerald-700: #6ee7b7;
+  --color-red-50: rgb(244 63 94 / 0.14);
+  --color-red-500: #fb7185;
+  --color-red-600: #fb7185;
+  --color-amber-50: rgb(245 158 11 / 0.14);
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
 }
 
 html,
@@ -36,11 +136,30 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
   user-select: none;
+  transition: background-color 0.3s;
+}
+
+/* Ambient colour behind everything, so the glass has something to refract. One static, composited layer. */
+#root::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transform: translateZ(0);
+  background:
+    radial-gradient(60% 40% at 100% 0%, var(--amb-1), transparent 70%),
+    radial-gradient(55% 45% at 0% 35%, var(--amb-2), transparent 70%),
+    radial-gradient(70% 40% at 80% 100%, var(--amb-3), transparent 70%);
 }
 
 input,
 textarea {
   user-select: text;
+}
+
+::selection {
+  background: rgb(255 79 139 / 0.25);
 }
 
 .pt-safe {
@@ -62,7 +181,7 @@ textarea {
   display: none;
 }
 
-/* subtle paper grain */
+/* subtle paper grain (light only) */
 .grain::before {
   content: '';
   position: fixed;
@@ -70,10 +189,12 @@ textarea {
   pointer-events: none;
   opacity: 0.35;
   z-index: 0;
-  /* own GPU layer: rasterised once instead of repainted on every scroll frame */
   transform: translateZ(0);
   will-change: transform;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.35 0 0 0 0 0.25 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.dark .grain::before {
+  display: none;
 }
 
 @keyframes spin {
@@ -90,30 +211,87 @@ textarea {
   }
 }
 
+/*
+ * Glass card (no blur, so long lists stay smooth): translucent fill, a lit top
+ * rim, a soft sheen from the top-left and a floating shadow.
+ */
 .card-shadow {
+  background-image: linear-gradient(155deg, var(--sheen), transparent 42%);
   box-shadow:
-    0 1px 0 rgba(28, 25, 23, 0.04),
-    0 8px 24px -12px rgba(28, 25, 23, 0.18);
+    inset 0 0 0 1px var(--glass-edge),
+    inset 0 1px 0 var(--glass-hi),
+    0 10px 28px -14px var(--glass-shadow);
+}
+
+/*
+ * Liquid glass (real blur) for floating chrome: bars, buttons, sheets, toasts.
+ */
+.glass,
+.glass-strong {
+  background-color: var(--glass-bg);
+  background-image: linear-gradient(160deg, var(--sheen), transparent 55%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 0 0 1px var(--glass-rim),
+    inset 0 1px 0.5px var(--glass-hi),
+    inset 0 -1px 1px rgb(0 0 0 / 0.04),
+    0 12px 32px -12px var(--glass-shadow);
+}
+.glass-strong {
+  background-color: var(--glass-strong);
+}
+
+/* Bottom sheets: frosted, lighter than chrome so content stays readable. */
+.glass-sheet {
+  background-color: var(--sheet-bg);
+  background-image: linear-gradient(180deg, var(--sheen), transparent 120px);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    inset 0 0 0 1px var(--glass-edge),
+    0 -12px 40px -16px var(--glass-shadow);
+}
+
+/* Accent "gel" button: coloured glass with a specular highlight. */
+.gel {
+  background-image:
+    linear-gradient(180deg, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 50%),
+    linear-gradient(135deg, var(--color-accent), #ff7aa8);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.6),
+    inset 0 -2px 4px rgb(160 20 70 / 0.25),
+    0 10px 24px -8px rgb(255 79 139 / 0.55);
 }
 
 @layer components {
-.field {
-  width: 100%;
-  border-radius: 16px;
-  background: white;
-  border: 1.5px solid var(--color-line);
-  padding: 14px 16px;
-  font-size: 15px;
-  outline: none;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
+  .field {
+    width: 100%;
+    border-radius: 16px;
+    background: var(--color-surface);
+    border: 1.5px solid var(--color-line);
+    padding: 14px 16px;
+    font-size: 15px;
+    outline: none;
+    color: var(--color-ink);
+    transition:
+      border-color 0.2s,
+      box-shadow 0.2s;
+  }
+  .field:focus {
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 4px rgb(255 79 139 / 0.16);
+  }
+  .field::placeholder {
+    color: var(--color-ink-3);
+  }
 }
-.field:focus {
-  border-color: var(--color-accent);
-  box-shadow: 0 0 0 4px rgb(255 79 139 / 0.14);
-}
-.field::placeholder {
-  color: var(--color-ink-3);
-}
+
+/* Primary ink buttons get the same glassy lip as the gel buttons. */
+.bg-ink {
+  background-image: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0) 55%);
+  box-shadow:
+    inset 0 1px 0.5px rgb(255 255 255 / 0.28),
+    0 10px 22px -10px var(--glass-shadow);
 }

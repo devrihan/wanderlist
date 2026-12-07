@@ -12,7 +12,7 @@ export function Avatar({ profile, size = 36, ring, className = '' }: Props) {
   const src = useAvatar(profile?.avatar_style, profile?.avatar_seed)
   return (
     <span
-      className={`inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-paper-2 ${ring ? 'ring-2 ring-white' : ''} ${className}`}
+      className={`inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-paper-2 ${ring ? 'ring-2 ring-paper' : ''} ${className}`}
       style={{ width: size, height: size }}
     >
       {src ? (
@@ -47,7 +47,7 @@ export function AvatarStack({ profiles, size = 28, max = 3 }: { profiles: Profil
       {extra > 0 && (
         <span
           style={{ width: size, height: size, marginLeft: -size * 0.32 }}
-          className="relative grid place-items-center rounded-full bg-ink text-[11px] font-bold text-paper ring-2 ring-white"
+          className="relative grid place-items-center rounded-full bg-ink text-[11px] font-bold text-paper ring-2 ring-paper"
         >
           +{extra}
         </span>

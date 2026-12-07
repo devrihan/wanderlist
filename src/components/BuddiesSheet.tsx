@@ -129,7 +129,7 @@ export function BuddiesSheet(p: Props) {
                 tap()
                 setMode('edit')
               }}
-              className="flex items-center gap-3.5 rounded-[24px] bg-white p-4 text-left card-shadow"
+              className="flex items-center gap-3.5 rounded-[24px] bg-surface p-4 text-left card-shadow"
             >
               <Avatar profile={p.me} size={56} />
               <div className="min-w-0 flex-1">
@@ -172,7 +172,7 @@ export function BuddiesSheet(p: Props) {
                   <motion.button
                     whileTap={{ scale: 0.9 }}
                     disabled={busy || !email.trim()}
-                    className="grid size-12 shrink-0 place-items-center rounded-2xl bg-accent text-white shadow-lg shadow-accent/30 disabled:opacity-50"
+                    className="grid size-12 shrink-0 place-items-center rounded-2xl gel text-white disabled:opacity-50"
                     aria-label="Send invite"
                   >
                     {busy ? <Loader2 className="size-5 animate-spin" /> : <Send className="size-5" />}
@@ -195,7 +195,7 @@ export function BuddiesSheet(p: Props) {
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, x: -40 }}
-                      className="flex items-center gap-3 rounded-[20px] bg-white p-3 card-shadow"
+                      className="flex items-center gap-3 rounded-[20px] bg-surface p-3 card-shadow"
                     >
                       {inv.profile ? (
                         <Avatar profile={inv.profile} size={40} />
@@ -242,7 +242,7 @@ export function BuddiesSheet(p: Props) {
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, x: -40 }}
-                      className="flex items-center gap-3 rounded-[20px] bg-white p-3 card-shadow"
+                      className="flex items-center gap-3 rounded-[20px] bg-surface p-3 card-shadow"
                     >
                       <Avatar profile={b.profile} size={44} />
                       <div className="min-w-0 flex-1">
@@ -301,7 +301,7 @@ export function InviteRow({ invite, onRespond }: { invite: Invite; onRespond: (i
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9 }}
-      className="flex items-center gap-3 rounded-[20px] bg-white p-3 card-shadow"
+      className="flex items-center gap-3 rounded-[20px] bg-surface p-3 card-shadow"
     >
       <Avatar profile={invite.profile} size={44} />
       <div className="min-w-0 flex-1">
@@ -322,7 +322,7 @@ export function InviteRow({ invite, onRespond }: { invite: Invite; onRespond: (i
           success()
           onRespond(invite.rowId, true)
         }}
-        className="flex h-10 items-center gap-1.5 rounded-xl bg-accent px-3.5 text-[13px] font-bold text-white shadow-md shadow-accent/30"
+        className="flex h-10 items-center gap-1.5 rounded-xl gel px-3.5 text-[13px] font-bold text-white"
       >
         <Check className="size-4" strokeWidth={3} />
         Accept

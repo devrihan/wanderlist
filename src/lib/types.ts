@@ -65,18 +65,20 @@ export interface Settings {
 export interface Category {
   id: CategoryId
   label: string
+  /** notification text only; the UI draws <CatArt> */
   emoji: string
   tint: string // soft background
   ink: string // strong foreground
 }
 
+// Colours resolve per theme (see --cat-* in index.css).
 export const CATEGORIES: Category[] = [
-  { id: 'place', label: 'Place', emoji: '📍', tint: '#FFE0EC', ink: '#BE185D' },
-  { id: 'cafe', label: 'Café', emoji: '☕', tint: '#F1E4D3', ink: '#8A5A2B' },
-  { id: 'food', label: 'Food', emoji: '🍜', tint: '#FFE9B8', ink: '#A16207' },
-  { id: 'activity', label: 'Activity', emoji: '🎨', tint: '#E6DEFF', ink: '#6D28D9' },
-  { id: 'nature', label: 'Outdoors', emoji: '🌿', tint: '#DDF3E4', ink: '#15803D' },
-  { id: 'other', label: 'Other', emoji: '✨', tint: '#E3ECF7', ink: '#1D4ED8' },
+  { id: 'place', label: 'Place', emoji: '📍', tint: 'var(--cat-place-tint)', ink: 'var(--cat-place-ink)' },
+  { id: 'cafe', label: 'Café', emoji: '☕', tint: 'var(--cat-cafe-tint)', ink: 'var(--cat-cafe-ink)' },
+  { id: 'food', label: 'Food', emoji: '🍜', tint: 'var(--cat-food-tint)', ink: 'var(--cat-food-ink)' },
+  { id: 'activity', label: 'Activity', emoji: '🎨', tint: 'var(--cat-activity-tint)', ink: 'var(--cat-activity-ink)' },
+  { id: 'nature', label: 'Outdoors', emoji: '🌿', tint: 'var(--cat-nature-tint)', ink: 'var(--cat-nature-ink)' },
+  { id: 'other', label: 'Other', emoji: '✨', tint: 'var(--cat-other-tint)', ink: 'var(--cat-other-ink)' },
 ]
 
 export const catOf = (id: CategoryId) => CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[5]

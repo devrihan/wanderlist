@@ -1,4 +1,5 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
+import { CatArt, type ArtName } from './CatArt'
 import { Search, Settings2, SlidersHorizontal, Sun, UserPlus, X } from 'lucide-react'
 import { memo, useMemo, useRef } from 'react'
 import { tap } from '../lib/haptics'
@@ -104,7 +105,7 @@ export const ListView = memo(function ListView(props: Props) {
           <motion.div
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="flex items-center gap-1.5 rounded-full bg-white/70 py-1.5 pr-3 pl-2 text-[12.5px] font-semibold text-ink-2 card-shadow"
+            className="flex items-center gap-1.5 rounded-full glass py-1.5 pr-3 pl-2 text-[12.5px] font-semibold text-ink-2 "
           >
             <span className="spin-slow grid place-items-center">
               <Sun className="size-4 text-accent" strokeWidth={2.5} />
@@ -122,7 +123,7 @@ export const ListView = memo(function ListView(props: Props) {
                 onBuddies()
               }}
               aria-label="Buddies and profile"
-              className="relative flex h-10 items-center gap-1.5 rounded-full bg-white/70 py-1 pr-1 pl-1 card-shadow"
+              className="relative flex h-10 items-center gap-1.5 rounded-full glass py-1 pr-1 pl-1 "
             >
               {buddies.length > 0 ? (
                 <AvatarStack profiles={buddies} size={30} />
@@ -150,7 +151,7 @@ export const ListView = memo(function ListView(props: Props) {
                 onSettings()
               }}
               aria-label="Settings"
-              className="grid size-10 place-items-center rounded-full bg-white/70 text-ink-2 card-shadow"
+              className="grid size-10 place-items-center rounded-full glass text-ink-2 "
             >
               <Settings2 className="size-[19px]" />
             </motion.button>
@@ -223,7 +224,7 @@ export const ListView = memo(function ListView(props: Props) {
                 {tab === id && (
                   <motion.span
                     layoutId="seg-pill"
-                    className="absolute inset-0 rounded-xl bg-white card-shadow"
+                    className="absolute inset-0 rounded-xl bg-surface card-shadow"
                     transition={{ type: 'spring', stiffness: 500, damping: 38 }}
                   />
                 )}
@@ -271,7 +272,7 @@ export const ListView = memo(function ListView(props: Props) {
                 onOpenFilters()
               }}
               aria-label="Filter and sort"
-              className={`relative grid size-12 shrink-0 place-items-center rounded-2xl transition-colors ${active ? 'bg-ink text-paper' : 'border-[1.5px] border-line bg-white text-ink-2'}`}
+              className={`relative grid size-12 shrink-0 place-items-center rounded-2xl transition-colors ${active ? 'bg-ink text-paper' : 'border-[1.5px] border-line bg-surface text-ink-2'}`}
             >
               <SlidersHorizontal className="size-[19px]" />
               <AnimatePresence>
@@ -300,7 +301,7 @@ export const ListView = memo(function ListView(props: Props) {
             </Chip>
             {chips.map((c) => (
               <Chip key={c.id} active={filters.categories.includes(c.id)} onClick={() => toggleCat(c.id)}>
-                <span className="mr-1">{c.emoji}</span>
+                <CatArt name={c.id} size={17} className="mr-1 -mt-0.5 inline-block align-middle" />
                 {c.label}
                 <span className="ml-1.5 opacity-50">{counts[c.id]}</span>
               </Chip>
@@ -335,7 +336,7 @@ export const ListView = memo(function ListView(props: Props) {
             animate={{ opacity: 1, y: 0 }}
             className="mt-4 flex flex-col items-center rounded-[28px] border-2 border-dashed border-line px-6 py-10 text-center"
           >
-            <div className="text-4xl">🔍</div>
+            <CatArt name="search" size={52} />
             <h3 className="mt-3 text-[18px] font-bold tracking-tight">No matches</h3>
             <p className="mt-1 max-w-[240px] text-[14px] text-ink-2">Try another search or loosen your filters.</p>
             <motion.button
@@ -390,7 +391,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
           transition={{ type: 'spring', stiffness: 500, damping: 38 }}
         />
       ) : (
-        <span className="absolute inset-0 rounded-full border-[1.5px] border-line bg-white/60" />
+        <span className="absolute inset-0 rounded-full glass" />
       )}
       <span className="relative">{children}</span>
     </motion.button>
@@ -398,7 +399,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 function EmptyState({ tab, hasAny, onAdd }: { tab: 'todo' | 'done'; hasAny: boolean; onAdd: () => void }) {
-  const emojis = tab === 'todo' ? ['☕', '🗺️', '🎨', '🌿', '🍜'] : ['🏁', '📸', '✨']
+  const emojis: ArtName[] = tab === 'todo' ? ['cafe', 'map', 'activity', 'nature', 'food'] : ['flag', 'camera', 'other']
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -409,12 +410,12 @@ function EmptyState({ tab, hasAny, onAdd }: { tab: 'todo' | 'done'; hasAny: bool
         {emojis.map((e, i) => (
           <motion.span
             key={e}
-            className="absolute top-3 text-3xl"
+            className="absolute top-2"
             style={{ left: `${(i / Math.max(emojis.length - 1, 1)) * 80 + 4}%`, translateX: '-50%' }}
             animate={{ y: [0, -10, 0] }}
             transition={{ duration: 2.4, repeat: Infinity, delay: i * 0.25, ease: 'easeInOut' }}
           >
-            {e}
+            <CatArt name={e} size={38} />
           </motion.span>
         ))}
       </div>
@@ -430,7 +431,7 @@ function EmptyState({ tab, hasAny, onAdd }: { tab: 'todo' | 'done'; hasAny: bool
         <motion.button
           whileTap={{ scale: 0.95 }}
           onClick={onAdd}
-          className="mt-5 rounded-full bg-accent px-6 py-3 text-[14px] font-bold text-white shadow-lg shadow-accent/30"
+          className="mt-5 rounded-full gel px-6 py-3 text-[14px] font-bold text-white"
         >
           Add your first spot
         </motion.button>

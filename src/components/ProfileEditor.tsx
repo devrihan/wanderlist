@@ -78,7 +78,7 @@ export function ProfileEditor({ profile, cta, onSave }: Props) {
           <AnimatePresence mode="popLayout">
             <motion.div
               key={`${style}:${seed}`}
-              className="size-32 rounded-full shadow-xl shadow-ink/15 ring-4 ring-white"
+              className="size-32 rounded-full shadow-xl shadow-ink/15 ring-4 ring-paper"
               initial={{ scale: 0.6, opacity: 0, rotate: -20 }}
               animate={{ scale: 1, opacity: 1, rotate: 0 }}
               exit={{ scale: 0.6, opacity: 0, rotate: 20 }}
@@ -96,7 +96,7 @@ export function ProfileEditor({ profile, cta, onSave }: Props) {
               setSeeds(Array.from({ length: 7 }, randomSeed))
             }}
             aria-label="Random avatar"
-            className="absolute -right-1 -bottom-1 grid size-11 place-items-center rounded-full bg-accent text-white shadow-lg shadow-accent/40 ring-4 ring-paper"
+            className="absolute -right-1 -bottom-1 grid size-11 place-items-center rounded-full gel text-white ring-4 ring-paper"
           >
             <motion.span animate={{ rotate: spin * 360 }} transition={{ type: 'spring', stiffness: 200, damping: 14 }}>
               <Dices className="size-5" />
@@ -119,7 +119,7 @@ export function ProfileEditor({ profile, cta, onSave }: Props) {
                   tap()
                   setStyle(st)
                 }}
-                className={`flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border-[1.5px] p-2 pb-1.5 transition-colors ${on ? 'border-accent bg-accent/8' : 'border-line bg-white'}`}
+                className={`flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border-[1.5px] p-2 pb-1.5 transition-colors ${on ? 'border-accent bg-accent/8' : 'border-line bg-surface'}`}
               >
                 <AvatarImg avatarStyle={st} seed={seed} className="size-12 rounded-full" />
                 <span className={`text-[11.5px] font-bold ${on ? 'text-accent-ink' : 'text-ink-3'}`}>{AVATAR_STYLES[st].label}</span>
