@@ -12,7 +12,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * A share that launches the app is kept until the web side asks for it; one that arrives
  * while the app is open is pushed as a "shared" event.
  */
-@CapacitorPlugin(name = "Share")
+@CapacitorPlugin(name = "ShareTarget")
 public class SharePlugin extends Plugin {
     private String pending;
 

@@ -7,7 +7,7 @@ interface SharePlugin {
 }
 
 /** Native side: android/app/src/main/java/com/devrihan/wanderlist/SharePlugin.java */
-const Share = registerPlugin<SharePlugin>('Share')
+const Share = registerPlugin<SharePlugin>('ShareTarget')
 
 /** Calls `onText` with text shared to Wanderlist from another app, both on launch and while open. */
 export function useSharedText(onText: (text: string) => void) {

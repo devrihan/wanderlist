@@ -356,6 +356,44 @@ function mapsHint(raw: string) {
   }
 }
 
+/**
+ * Instagram no longer puts captions in a post's preview tags, but its public embed page
+ * (the one websites use to show a post) still includes the caption and the author.
+ */
+async function instagramCaption(raw: string) {
+  try {
+    const u = new URL(raw)
+    if (!/(^|\.)instagram\.com$/.test(u.hostname)) return ''
+    const code = /^\/(?:[^/]+\/)?(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/.exec(u.pathname)?.[1]
+    if (!code) return ''
+    const res = await fetch(`https://www.instagram.com/p/${code}/embed/captioned/`, {
+      signal: AbortSignal.timeout(7000),
+      // Browser user agents get a script-only page; link-preview bots get the caption in HTML.
+      headers: { 'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)' },
+    })
+    if (!res.ok) return ''
+    const html = (await res.text()).slice(0, 400_000)
+    const block = /class="Caption"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1]
+    if (!block) return ''
+    const user = /class="CaptionUsername"[^>]*>([^<]+)</.exec(block)?.[1]
+    const caption = decode(
+      block
+        .replace(/<a class="CaptionUsername"[\s\S]*?<\/a>/, '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/View all( [\d,]+)? comments/i, ''),
+    )
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n\s*\n+/g, '\n')
+      .trim()
+      .slice(0, 1500)
+    return caption ? `Instagram post by @${user ?? 'unknown'}. Caption:\n${caption}` : ''
+  } catch (e) {
+    console.error('instagram embed failed', e)
+    return ''
+  }
+}
+
 async function fromLink(text: string) {
   const urlText = /https?:\/\/[^\s<>"']+/i.exec(text)?.[0]
   const caption = urlText ? text.replace(urlText, '').trim() : text.trim()
@@ -363,11 +401,16 @@ async function fromLink(text: string) {
   if (!start && !caption) throw new HttpError(400, 'That doesn’t look like a link')
 
   let page = { url: start?.toString() ?? '', meta: {} as Record<string, string> }
-  if (start) page = await readPage(start).catch((e) => (console.error('read failed', e), page))
+  const [read, insta] = await Promise.all([
+    start ? readPage(start).catch((e) => (console.error('read failed', e), page)) : page,
+    start ? instagramCaption(start.toString()) : '',
+  ])
+  page = read
 
   const facts = [
     page.url && `Link: ${page.url}`,
     mapsHint(page.url) || (start && mapsHint(start.toString())),
+    insta,
     ...Object.entries(page.meta).map(([k, v]) => `${k}: ${v}`),
     caption && `Text shared with the link: ${caption.slice(0, 600)}`,
   ]
