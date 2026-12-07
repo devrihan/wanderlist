@@ -2,8 +2,11 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { CatArt } from './CatArt'
 import {
   ArrowUp,
+  AlertTriangle,
   CalendarCheck,
   Check,
+  Folder,
+  Navigation2,
   Clock,
   ExternalLink,
   MapPin,
@@ -18,7 +21,9 @@ import {
   Wallet,
 } from 'lucide-react'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { askSpot, bookingFor, bookingUrl, copyFor, fetchInfo, mapsUrl, PLATFORMS, type ChatMsg } from '../lib/ai'
+import { askSpot, bookingFor, bookingUrl, copyFor, fetchInfo, infoInflight as inflight, mapsUrl, PLATFORMS, type ChatMsg } from '../lib/ai'
+import { formatKm } from '../lib/geo'
+import { closedLabel } from '../lib/hours'
 import { success, tap } from '../lib/haptics'
 import { catOf, type Item, type Profile, type SpotInfo } from '../lib/types'
 import { Avatar } from './Avatar'
@@ -31,25 +36,26 @@ interface Props {
   onToggleDone: (id: string) => void
   onInfo: (id: string, info: SpotInfo) => void
   owner?: Profile
+  /** km from the user, when known */
+  distance?: number | null
 }
 
 // Survive closing/reopening the sheet during a session.
 const chats = new Map<string, ChatMsg[]>()
-const inflight = new Map<string, Promise<SpotInfo>>()
 
-export function SpotSheet({ item, onClose, onEdit, onToggleDone, onInfo, owner }: Props) {
+export function SpotSheet({ item, onClose, onEdit, onToggleDone, onInfo, owner, distance }: Props) {
   // Keep showing the last item while the sheet animates out.
   const [last, setLast] = useState(item)
   if (item && item !== last) setLast(item)
   const shown = item ?? last
   return (
-    <Sheet open={!!item} onClose={onClose} title={shown && <Header item={shown} owner={owner} onEdit={() => onEdit(shown)} />}>
+    <Sheet open={!!item} onClose={onClose} title={shown && <Header item={shown} owner={owner} distance={distance} onEdit={() => onEdit(shown)} />}>
       {shown && <Body key={shown.id} item={shown} onToggleDone={onToggleDone} onInfo={onInfo} />}
     </Sheet>
   )
 }
 
-function Header({ item, owner, onEdit }: { item: Item; owner?: Profile; onEdit: () => void }) {
+function Header({ item, owner, distance, onEdit }: { item: Item; owner?: Profile; distance?: number | null; onEdit: () => void }) {
   const c = catOf(item.category)
   return (
     <div className="flex items-start gap-3.5">
@@ -72,6 +78,21 @@ function Header({ item, owner, onEdit }: { item: Item; owner?: Profile; onEdit: 
           <div className="mt-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-ink-2">
             <Avatar profile={owner} size={18} />
             Added by @{owner.username}
+          </div>
+        )}
+        {(distance != null || item.lists?.length) && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {distance != null && (
+              <span className="flex items-center gap-1 rounded-full bg-paper-2 px-2.5 py-1 text-[11.5px] font-semibold text-ink-2">
+                <Navigation2 className="size-3 rotate-45 text-accent" strokeWidth={2.6} />
+                {formatKm(distance)} away
+              </span>
+            )}
+            {item.lists?.map((l) => (
+              <span key={l} className="flex items-center gap-1 rounded-full bg-paper-2 px-2.5 py-1 text-[11.5px] font-semibold text-ink-2">
+                <Folder className="size-3" /> {l}
+              </span>
+            ))}
           </div>
         )}
       </div>
@@ -263,6 +284,8 @@ function InfoView({ item, info, refreshing }: { item: Item; info: SpotInfo; refr
   if (info.price) stats.push({ icon: info.free ? <Ticket className="size-3.5" /> : <Wallet className="size-3.5" />, text: info.price, tone: info.free ? 'bg-emerald-50 text-emerald-700' : undefined })
   if (info.rating) stats.push({ icon: <Star className="size-3.5" />, text: info.rating })
   if (info.hours) stats.push({ icon: <Clock className="size-3.5" />, text: info.hours })
+  const closed = closedLabel(item)
+  if (closed) stats.unshift({ icon: <AlertTriangle className="size-3.5" />, text: closed, tone: 'bg-amber-500/15 text-amber-700 dark:text-amber-300' })
   if (info.bestTime) stats.push({ icon: <Sun className="size-3.5" />, text: info.bestTime })
 
   return (

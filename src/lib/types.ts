@@ -13,6 +13,28 @@ export interface Item {
   doneBy?: string
   /** AI-generated details (dishes, tickets, tips…), cached on the spot. */
   info?: SpotInfo
+  /** Where it is on the map, looked up from the name + location. */
+  geo?: Geo
+  /** Collections it belongs to ("Goa trip", "Date ideas"…). */
+  lists?: string[]
+}
+
+export interface Geo {
+  /** The text that was looked up; when the spot's name/location changes it's looked up again. */
+  q: string
+  lat?: number
+  lng?: number
+  /** Only the area was found, not the exact place. */
+  approx?: boolean
+  /** Nothing found for `q`. */
+  failed?: boolean
+  /** When it was looked up (ms), for retrying misses. */
+  at?: number
+}
+
+export interface LatLng {
+  lat: number
+  lng: number
 }
 
 export type BookingPlatform = 'district' | 'swiggy' | 'eazydiner' | 'bookmyshow' | 'official'
@@ -25,6 +47,10 @@ export interface SpotInfo {
   price?: string
   free?: boolean
   hours?: string
+  /** Days it's open, 0 = Sunday … 6 = Saturday. Missing = unknown. */
+  openDays?: number[]
+  /** 1 = cheap … 4 = splurge. */
+  priceLevel?: 1 | 2 | 3 | 4
   rating?: string
   bestTime?: string
   /** Best dishes for food spots, must-sees / things to do elsewhere. */

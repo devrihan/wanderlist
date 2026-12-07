@@ -1,12 +1,14 @@
 import { motion } from 'framer-motion'
-import { ListTodo, Plus, Sparkles } from 'lucide-react'
+import { ListTodo, Map as MapIcon, Plus, Sparkles } from 'lucide-react'
 import { tap } from '../lib/haptics'
 
-export type Tab = 'list' | 'weekend'
+export type Tab = 'list' | 'map' | 'weekend'
+export const TAB_ORDER: Tab[] = ['list', 'map', 'weekend']
 
 export function TabBar({ tab, onTab, onAdd, badge }: { tab: Tab; onTab: (t: Tab) => void; onAdd: () => void; badge: number }) {
   const tabs = [
     { id: 'list' as const, label: 'My list', Icon: ListTodo },
+    { id: 'map' as const, label: 'Map', Icon: MapIcon },
     { id: 'weekend' as const, label: 'Weekend', Icon: Sparkles },
   ]
   return (
@@ -27,7 +29,8 @@ export function TabBar({ tab, onTab, onAdd, badge }: { tab: Tab; onTab: (t: Tab)
                   if (!active) tap()
                   onTab(id)
                 }}
-                className={`relative flex h-12 items-center gap-2 rounded-full px-4 text-[14px] font-bold transition-colors ${active ? 'text-paper' : 'text-ink-2'}`}
+                aria-current={active ? 'page' : undefined}
+                className={`relative flex h-12 items-center gap-2 rounded-full ${active ? 'px-4' : 'px-3.5'} text-[14px] font-bold transition-colors ${active ? 'text-paper' : 'text-ink-2'}`}
               >
                 {active && (
                   <motion.span
@@ -37,7 +40,8 @@ export function TabBar({ tab, onTab, onAdd, badge }: { tab: Tab; onTab: (t: Tab)
                   />
                 )}
                 <Icon className="relative size-[18px]" strokeWidth={2.4} />
-                <span className="relative">{label}</span>
+                {/* Only the current tab shows its name, so three tabs and + fit a small phone. */}
+                {active ? <span className="relative">{label}</span> : <span className="sr-only">{label}</span>}
                 {id === 'weekend' && badge > 0 && !active && (
                   <span className="relative grid size-5 place-items-center rounded-full bg-accent text-[11px] text-white">{badge}</span>
                 )}

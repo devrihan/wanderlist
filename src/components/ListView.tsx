@@ -1,12 +1,13 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { LITE } from '../lib/perf'
 import { CatArt, type ArtName } from './CatArt'
-import { Search, Settings2, SlidersHorizontal, Sun, UserPlus, X } from 'lucide-react'
+import { Folder, Loader2, LocateFixed, MoreHorizontal, Search, Settings2, SlidersHorizontal, Sparkles, Sun, UserPlus, X } from 'lucide-react'
 import { memo, useMemo, useRef } from 'react'
 import { tap } from '../lib/haptics'
-import { activeCount, applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from '../lib/filters'
+import { activeCount, applyFilters, DEFAULT_FILTERS, listsOf, type Filters, type ListTab } from '../lib/filters'
+import { distanceTo, type LocStatus } from '../lib/geo'
 import type { Invite } from '../lib/store'
-import { CATEGORIES, type Item, type Profile } from '../lib/types'
+import { CATEGORIES, type Item, type LatLng, type Profile } from '../lib/types'
 import { Avatar, AvatarStack } from './Avatar'
 import { InviteRow } from './BuddiesSheet'
 import { ItemCard } from './ItemCard'
@@ -35,6 +36,12 @@ interface Props {
   /** Fired after holding the heading for `holdMs`. */
   onHold?: () => void
   holdMs?: number
+  here: LatLng | null
+  locStatus: LocStatus
+  /** Ask for the phone's location; resolves null if refused. */
+  onLocate: () => Promise<LatLng | null>
+  onEditList: (name: string) => void
+  onPlan: (ids: string[]) => void
 }
 
 /** Long-press without movement; no visual hint. */
@@ -77,12 +84,22 @@ export function weekendLabel(now: Date) {
 export const ListView = memo(function ListView(props: Props) {
   const { items, now, onOpen, onToggle, onDelete, onAdd, onSettings, tab, onTab, filters, onFilters, onOpenFilters } = props
   const { me, profiles, buddies, incoming, onBuddies, onRespond, guest, onHold, holdMs = 1000 } = props
+  const { here, locStatus, onLocate, onEditList, onPlan } = props
   const hold = useHold(onHold, holdMs)
 
   const todo = items.filter((i) => !i.done)
   const done = items.filter((i) => i.done)
   const base = tab === 'todo' ? todo : done
-  const visible = useMemo(() => applyFilters(items, filters, tab, me.id), [items, filters, tab, me.id])
+  const visible = useMemo(() => applyFilters(items, filters, tab, me.id, here), [items, filters, tab, me.id, here])
+  const lists = useMemo(() => listsOf(items), [items])
+  const nearby = here ? todo.filter((i) => (distanceTo(i, here) ?? Infinity) <= 3).length : 0
+  const listTodo = filters.list ? todo.filter((i) => i.lists?.includes(filters.list!)) : []
+  const nearest = filters.sort === 'nearest'
+  const toggleNear = async () => {
+    if (nearest) return onFilters({ ...filters, sort: 'newest' })
+    if (!here && !(await onLocate())) return
+    onFilters({ ...filters, sort: 'nearest' })
+  }
   const active = activeCount(filters)
   const isFiltered = active > 0 || filters.query.trim() !== ''
   const toggleCat = (id: Item['category']) =>
@@ -184,6 +201,18 @@ export const ListView = memo(function ListView(props: Props) {
             ? 'Save places, cafés and things to do.'
             : `${todo.length} idea${todo.length === 1 ? '' : 's'} saved${done.length ? ` · ${done.length} explored` : ''}`}
         </p>
+        {nearby > 0 && tab === 'todo' && !nearest && (
+          <motion.button
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            whileTap={{ scale: 0.96 }}
+            onClick={toggleNear}
+            className="mt-2 flex items-center gap-1.5 text-[13px] font-bold text-accent-ink"
+          >
+            <LocateFixed className="size-3.5" strokeWidth={2.6} />
+            {nearby === 1 ? '1 spot' : `${nearby} spots`} within 3 km of you →
+          </motion.button>
+        )}
 
         {/* invites */}
         <AnimatePresence initial={false}>
@@ -293,10 +322,87 @@ export const ListView = memo(function ListView(props: Props) {
         )}
       </header>
 
+      {/* collections */}
+      {lists.length > 0 && (
+        <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
+          {lists.map((l) => {
+            const on = filters.list === l.name
+            return (
+              <motion.button
+                key={l.name}
+                whileTap={{ scale: 0.94 }}
+                onClick={() => {
+                  tap()
+                  onFilters({ ...filters, list: on ? null : l.name })
+                }}
+                className={`flex shrink-0 items-center gap-1.5 rounded-2xl border-[1.5px] px-3.5 py-2 text-[13.5px] font-bold whitespace-nowrap transition-colors ${on ? 'border-accent bg-accent text-white' : 'border-line bg-surface text-ink-2'}`}
+              >
+                <Folder className="size-4" strokeWidth={2.4} />
+                {l.name}
+                <span className="opacity-60">{l.count}</span>
+              </motion.button>
+            )
+          })}
+        </div>
+      )}
+      <AnimatePresence initial={false}>
+        {filters.list && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden px-5"
+          >
+            <div className="mt-2 flex items-center gap-2">
+              <motion.button
+                whileTap={{ scale: 0.96 }}
+                disabled={listTodo.length === 0}
+                onClick={() => {
+                  tap()
+                  onPlan(listTodo.slice(0, 8).map((i) => i.id))
+                }}
+                className="gel flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-[13.5px] font-bold text-white disabled:opacity-50"
+              >
+                <Sparkles className="size-4" strokeWidth={2.4} />
+                Plan a day from “{filters.list}”
+              </motion.button>
+              <motion.button
+                whileTap={{ scale: 0.92 }}
+                onClick={() => {
+                  tap()
+                  onEditList(filters.list!)
+                }}
+                aria-label="Rename or delete list"
+                className="grid size-10 place-items-center rounded-xl glass text-ink-2"
+              >
+                <MoreHorizontal className="size-5" />
+              </motion.button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* category chips */}
-      {chips.length > 1 && (
+      {(chips.length > 1 || (tab === 'todo' && base.length > 1)) && (
         <LayoutGroup id="chips">
           <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto px-5 pb-1">
+            {tab === 'todo' && base.length > 1 && (
+              <motion.button
+                whileTap={{ scale: 0.94 }}
+                onClick={() => {
+                  tap()
+                  toggleNear()
+                }}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[13.5px] font-semibold whitespace-nowrap transition-colors ${nearest ? 'bg-accent text-white' : 'glass text-ink-2'}`}
+              >
+                {locStatus === 'asking' ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <LocateFixed className="size-4" strokeWidth={2.4} />
+                )}
+                Near me
+              </motion.button>
+            )}
             <Chip active={filters.categories.length === 0} onClick={() => onFilters({ ...filters, categories: [] })}>
               All
             </Chip>
@@ -359,6 +465,7 @@ export const ListView = memo(function ListView(props: Props) {
                   item={item}
                   index={i}
                   owner={item.owner && item.owner !== me.id ? profiles[item.owner] : undefined}
+                  distance={here ? distanceTo(item, here) : null}
                   onOpen={onOpen}
                   onToggle={onToggle}
                   onDelete={onDelete}

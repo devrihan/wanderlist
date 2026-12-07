@@ -4,6 +4,8 @@
 //   POST { action: 'info', spot, kind }            → { info }
 //   POST { action: 'chat', spot, kind, info, messages } → { reply }
 //   POST { action: 'link', text }                  → { spot: { title, category, location, note } }
+//   POST { action: 'geo', places: [{ q, area }] }  → { results: [{ lat, lng, approx } | null] }
+//   POST { action: 'plan', day, start, transport, from?, spots, distances? } → { plan }
 //
 // Uses gpt-oss-120b with Groq's built-in browser search so answers (dishes, prices,
 // tickets) come from the live web; falls back to the model alone if search fails.
@@ -139,7 +141,9 @@ Reply with ONLY a JSON object, no prose, no markdown fences:
   "address": "full address or area, city",
   "price": "short string",
   "free": false,
-  "hours": "short opening hours, e.g. 8 AM–11 PM",
+  "hours": "short opening hours, e.g. 8 AM–11 PM (mention closed days, e.g. 'Closed Mon')",
+  "openDays": [0, 1, 2, 3, 4, 5, 6],
+  "priceLevel": 2,
   "rating": "e.g. 4.4 on Google",
   "bestTime": "short",
   "highlights": [{"name": "…", "note": "under 10 words", "price": "₹…"}],
@@ -147,6 +151,7 @@ Reply with ONLY a JSON object, no prose, no markdown fences:
   "links": {"district": "https://…", "swiggy": "https://…", "eazydiner": "https://…", "bookmyshow": "https://…", "official": "https://…"}
 }
 If no location is given, assume the best-known place with this name in India. Do at most 2 searches.
+openDays = the weekdays it is open, 0 = Sunday … 6 = Saturday (omit if unsure). priceLevel = 1 cheap, 2 moderate, 3 pricey, 4 splurge (for India).
 Leave out any field you can't find reliably (never invent URLs — only include links you actually saw). Keep every string short.`
 
   const raw = await groq(
@@ -179,6 +184,12 @@ const HOSTS: Record<string, string> = {
   official: '',
 }
 
+function days(v: unknown) {
+  if (!Array.isArray(v)) return undefined
+  const out = [...new Set(v.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
+  return out.length ? out : undefined
+}
+
 function normalize(o: Record<string, unknown>) {
   const links: Record<string, string> = {}
   const rawLinks = (o.links ?? {}) as Record<string, unknown>
@@ -204,6 +215,8 @@ function normalize(o: Record<string, unknown>) {
     price: str(o.price, 60),
     free: o.free === true,
     hours: str(o.hours, 60),
+    openDays: days(o.openDays),
+    priceLevel: [1, 2, 3, 4].includes(Number(o.priceLevel)) ? Number(o.priceLevel) : undefined,
     rating: str(o.rating, 40),
     bestTime: str(o.bestTime, 60),
     highlights,
@@ -442,6 +455,180 @@ async function fromLink(text: string) {
   }
 }
 
+// ── map positions ──────────────────────────────────────────────────────────
+
+// OpenStreetMap's Nominatim: about one request a second, with an app name in the User-Agent.
+const NOMINATIM = 'https://nominatim.openstreetmap.org/search'
+const PHOTON = 'https://photon.komoot.io/api/'
+const GEO_UA = 'Wanderlist/1.0 (weekend plans app; spot-ai function)'
+let lastNominatim = 0
+
+// Many spots share an area ("Indiranagar, Bengaluru"); remember lookups while this instance lives.
+const geoCache = new Map<string, { lat: number; lng: number } | null>()
+
+async function nominatim(q: string) {
+  const k = q.toLowerCase()
+  if (geoCache.has(k)) return geoCache.get(k)!
+  const hit = await nominatimFetch(q)
+  if (geoCache.size > 500) geoCache.clear()
+  geoCache.set(k, hit)
+  return hit
+}
+
+async function nominatimFetch(q: string) {
+  const wait = lastNominatim + 1100 - Date.now()
+  if (wait > 0) await sleep(wait)
+  lastNominatim = Date.now()
+  const url = `${NOMINATIM}?format=jsonv2&limit=1&q=${encodeURIComponent(q)}`
+  const res = await fetch(url, { headers: { 'User-Agent': GEO_UA, 'Accept-Language': 'en' }, signal: AbortSignal.timeout(8000) })
+  if (!res.ok) throw new HttpError(502, `Map lookup failed (${res.status})`)
+  const [hit] = (await res.json()) as { lat: string; lon: string }[]
+  return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null
+}
+
+/** Photon (also OpenStreetMap data) is more forgiving with venue names. */
+async function photon(q: string, near?: { lat: number; lng: number }) {
+  const bias = near ? `&lat=${near.lat}&lon=${near.lng}` : ''
+  const res = await fetch(`${PHOTON}?limit=1&lang=en&q=${encodeURIComponent(q)}${bias}`, {
+    headers: { 'User-Agent': GEO_UA },
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!res.ok) return null
+  const body = (await res.json().catch(() => null)) as { features?: { geometry?: { coordinates?: number[] } }[] } | null
+  const c = body?.features?.[0]?.geometry?.coordinates
+  return c && c.length === 2 ? { lat: c[1], lng: c[0] } : null
+}
+
+const within = (a: { lat: number; lng: number }, b: { lat: number; lng: number }, km: number) =>
+  Math.abs(a.lat - b.lat) < km / 111 && Math.abs(a.lng - b.lng) < km / (111 * Math.cos((a.lat * Math.PI) / 180))
+
+/** Exact place if we can find it near its area, else the area itself (approx). */
+async function locate(q: string, area: string) {
+  const areaHit = area ? await nominatim(area).catch(() => null) : null
+  const exact = (await nominatim(q).catch(() => null)) ?? (await photon(q, areaHit ?? undefined).catch(() => null))
+  // A same-named place in another city is worse than the right area.
+  if (exact && (!areaHit || within(exact, areaHit, 40))) return { ...exact, approx: false }
+  if (areaHit) return { ...areaHit, approx: true }
+  return null
+}
+
+async function geo(places: unknown) {
+  const list = (Array.isArray(places) ? places : []).slice(0, 4).map((p) => ({
+    q: clip((p as Record<string, unknown>)?.q, 200),
+    area: clip((p as Record<string, unknown>)?.area, 160),
+  }))
+  const results = []
+  for (const p of list) results.push(p.q ? await locate(p.q, p.area) : null)
+  return results
+}
+
+// ── day planner ────────────────────────────────────────────────────────────
+
+/** One answer from the model without web search (plans use facts we already have). */
+async function plain(messages: Msg[], maxTokens: number) {
+  const key = Deno.env.get('GROQ_API_KEY')
+  if (!key) throw new HttpError(500, 'Assistant is not configured')
+  for (const model of [MODEL, FALLBACK_MODEL]) {
+    const res = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.4,
+        max_completion_tokens: maxTokens,
+        reasoning_effort: 'low',
+        response_format: { type: 'json_object' },
+      }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (res.ok) return String(body.choices?.[0]?.message?.content ?? '')
+    console.error(model, 'plain failed:', body?.error?.message ?? res.status)
+  }
+  throw new HttpError(429, 'The assistant is busy right now — try again in a minute')
+}
+
+const TRANSPORT: Record<string, string> = {
+  cab: 'cab or auto-rickshaw',
+  transit: 'metro, bus and walking',
+  own: 'their own car or scooter',
+}
+
+async function plan(body: Record<string, unknown>) {
+  const spots = (Array.isArray(body.spots) ? body.spots : []).slice(0, 8).map((x) => {
+    const o = x as Record<string, unknown>
+    return {
+      id: clip(o.id, 40),
+      title: clip(o.title, 80),
+      category: clip(o.category, 30),
+      where: clip(o.where, 160),
+      hours: clip(o.hours, 80) || undefined,
+      closedToday: o.closedToday === true || undefined,
+      bestTime: clip(o.bestTime, 80) || undefined,
+      price: clip(o.price, 60) || undefined,
+    }
+  })
+  if (spots.length < 1 || spots.some((s) => !s.id || !s.title)) throw new HttpError(400, 'Pick at least one spot')
+  const ids = new Set(spots.map((s) => s.id))
+  const from = body.from as { label?: string } | undefined
+  const dist = Object.entries((body.distances ?? {}) as Record<string, unknown>)
+    .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
+    .slice(0, 80)
+    .map(([k, v]) => `${clip(k, 90)}: ${(v as number).toFixed(1)} km`)
+    .join('\n')
+
+  const prompt = `Plan one relaxed day out in India on ${clip(body.day, 20)}, starting at ${clip(body.start, 12)}, getting around by ${TRANSPORT[String(body.transport)] ?? TRANSPORT.cab}.
+${from?.label ? `They start from ${clip(from.label, 60)} ("start").` : 'Start at the first stop.'}
+
+Spots they want to visit (JSON):
+${JSON.stringify(spots)}
+${dist ? `\nStraight-line distances (roads are ~1.3x longer; city traffic ~20 km/h by cab):\n${dist}` : ''}
+
+Rules:
+- Order stops to minimise travel and respect opening hours and best times (cafés/food around meal times, sunsets late, treks early).
+- If a spot is closed that day, too far to fit, or there are too many for one day, put it in "skipped" with a short reason.
+- times like "11:00 AM"; stay like "1 h 30 min"; travel = time + mode from the previous stop (or from the start) like "15 min by cab".
+- note: one short, specific suggestion for that stop (what to order/see/do), under 18 words.
+- Use only the ids given. Every id must appear exactly once, in stops or skipped.
+
+Reply with ONLY JSON:
+{"title": "catchy 3-6 word name for the day", "summary": "one sentence", "stops": [{"id": "...", "time": "...", "stay": "...", "travel": "...", "note": "..."}], "skipped": [{"id": "...", "reason": "..."}], "tips": ["1-3 short practical tips for the day"]}`
+
+  const raw = await plain(
+    [
+      { role: 'system', content: 'You are a sharp local day-trip planner. You answer with valid JSON only.' },
+      { role: 'user', content: prompt },
+    ],
+    2500,
+  )
+  const o = parseJson(clean(raw))
+  const seen = new Set<string>()
+  const take = (id: unknown) => {
+    const k = String(id ?? '')
+    if (!ids.has(k) || seen.has(k)) return null
+    seen.add(k)
+    return k
+  }
+  const stops = (Array.isArray(o.stops) ? o.stops : [])
+    .map((x) => x as Record<string, unknown>)
+    .map((x) => ({ id: take(x.id), time: str(x.time, 20) ?? '', stay: str(x.stay, 24) ?? '', travel: str(x.travel, 40), note: str(x.note, 160) ?? '' }))
+    .filter((x): x is typeof x & { id: string } => !!x.id)
+  const skipped = (Array.isArray(o.skipped) ? o.skipped : [])
+    .map((x) => x as Record<string, unknown>)
+    .map((x) => ({ id: take(x.id), reason: str(x.reason, 120) ?? 'Didn’t fit the day' }))
+    .filter((x): x is typeof x & { id: string } => !!x.id)
+  // Anything the model dropped still shows up, so nothing silently disappears.
+  for (const s of spots) if (!seen.has(s.id)) skipped.push({ id: s.id, reason: 'Didn’t fit the day' })
+  if (!stops.length) throw new HttpError(502, 'Couldn’t make a plan from those spots — try again')
+  return {
+    title: str(o.title, 60) ?? 'Your day out',
+    summary: str(o.summary, 220) ?? '',
+    stops,
+    skipped,
+    tips: (Array.isArray(o.tips) ? o.tips : []).map((t) => str(t, 140)).filter(Boolean).slice(0, 3),
+  }
+}
+
 /** Only signed-in users — the gateway alone would also accept the public anon key. */
 async function signedIn(req: Request) {
   const auth = req.headers.get('Authorization') ?? ''
@@ -461,6 +648,8 @@ Deno.serve(async (req) => {
     if (!(await signedIn(req))) return json({ error: 'Please sign in again' }, 401)
     const body = await req.json()
     if (body?.action === 'link') return json({ spot: await fromLink(clip(body.text, 2000)) })
+    if (body?.action === 'geo') return json({ results: await geo(body.places) })
+    if (body?.action === 'plan') return json({ plan: await plan(body) })
     const s = body?.spot ?? {}
     const spot: Spot = { title: clip(s.title, 80), category: clip(s.category, 30), location: clip(s.location, 120), note: clip(s.note, 240) }
     if (!spot.title) return json({ error: 'Missing spot' }, 400)

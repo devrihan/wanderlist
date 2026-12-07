@@ -1,13 +1,14 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { LITE } from '../lib/perf'
 import { CatArt } from './CatArt'
-import { Bell, BellOff, Check, ChevronRight, Dices, Navigation, RefreshCw, Sparkles } from 'lucide-react'
+import { AlertTriangle, Bell, BellOff, Check, ChevronRight, Clock, Dices, Navigation, RefreshCw, Sparkles, Wallet } from 'lucide-react'
 import { mapsUrl } from '../lib/ai'
 import { forwardRef, memo, useState } from 'react'
 import { success, tap, thud } from '../lib/haptics'
 import { catOf, WEEKDAYS_LONG, type Item, type Profile, type Settings } from '../lib/types'
 import { Avatar } from './Avatar'
 import { formatTime, reminderDates } from '../lib/weekend'
+import { weekendWarning } from '../lib/hours'
 import { weekendLabel } from './ListView'
 
 interface Props {
@@ -25,6 +26,7 @@ interface Props {
   onEnableNotifications: () => void
   me: string
   profiles: Record<string, Profile>
+  onPlan: (ids: string[]) => void
 }
 
 
@@ -126,6 +128,23 @@ export const WeekendView = memo(function WeekendView(p: Props) {
           </AnimatePresence>
         </div>
 
+        {p.picks.length > 0 && (
+          <motion.button
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.25 }}
+            whileTap={{ scale: 0.97 }}
+            onClick={() => {
+              tap()
+              p.onPlan(p.picks.map((i) => i.id))
+            }}
+            className="gel mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-[20px] text-[15px] font-bold text-white"
+          >
+            <Sparkles className="size-[18px]" strokeWidth={2.4} />
+            Plan my day with {p.picks.length === 1 ? 'this' : 'these'}
+          </motion.button>
+        )}
+
         {p.pendingCount === 0 && (
           <motion.button
             initial={{ opacity: 0 }}
@@ -198,6 +217,9 @@ const PickCard = forwardRef<
 >(function PickCard({ item, index, canSwap, onSwap, onDone, onOpen, owner }, ref) {
   const c = catOf(item.category)
   const [swapSpin, setSwapSpin] = useState(0)
+  const warn = weekendWarning(item)
+  const price = item.info?.free ? 'Free' : item.info?.price
+  const hours = item.info?.hours
   return (
     <motion.div
       ref={ref}
@@ -230,6 +252,25 @@ const PickCard = forwardRef<
           {item.note && <div className="mt-1.5 line-clamp-2 text-[13px] text-ink-2 italic">“{item.note}”</div>}
         </div>
       </div>
+      {(price || hours || warn) && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {warn && (
+            <span className="flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-[12px] font-bold text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="size-3.5" /> {warn}
+            </span>
+          )}
+          {price && (
+            <span className="flex max-w-full items-center gap-1.5 rounded-full bg-paper-2 px-2.5 py-1 text-[12px] font-semibold text-ink-2">
+              <Wallet className="size-3.5 shrink-0" /> <span className="truncate">{price}</span>
+            </span>
+          )}
+          {hours && (
+            <span className="flex max-w-full items-center gap-1.5 rounded-full bg-paper-2 px-2.5 py-1 text-[12px] font-semibold text-ink-2">
+              <Clock className="size-3.5 shrink-0" /> <span className="truncate">{hours}</span>
+            </span>
+          )}
+        </div>
+      )}
       <div className="mt-3.5 flex gap-2">
         <motion.a
           whileTap={{ scale: 0.96 }}

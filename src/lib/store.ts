@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { reschedule } from './notify'
 import { loadArray, loadObject, save } from './storage'
 import { supabase } from './supabase'
-import { DEFAULT_SETTINGS, type BuddyRow, type CategoryId, type Item, type Profile, type Settings, type SpotInfo } from './types'
+import { DEFAULT_SETTINGS, type BuddyRow, type CategoryId, type Geo, type Item, type Profile, type Settings, type SpotInfo } from './types'
 import { cycleAnchor, dateKey, pickItems, picksFor, type Overrides } from './weekend'
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
@@ -22,6 +22,8 @@ interface ItemRow {
   done_at: string | null
   created_at: string
   info?: SpotInfo | null
+  geo?: Geo | null
+  lists?: string[] | null
 }
 
 const fromRow = (r: ItemRow): Item => ({
@@ -36,6 +38,8 @@ const fromRow = (r: ItemRow): Item => ({
   doneAt: r.done_at ? Date.parse(r.done_at) : undefined,
   createdAt: Date.parse(r.created_at),
   info: r.info ?? undefined,
+  geo: r.geo ?? undefined,
+  lists: r.lists?.length ? r.lists : undefined,
 })
 
 const toRow = (i: Item) => ({
@@ -50,6 +54,8 @@ const toRow = (i: Item) => ({
   done_at: i.doneAt ? new Date(i.doneAt).toISOString() : null,
   created_at: new Date(i.createdAt).toISOString(),
   info: i.info ?? null,
+  geo: i.geo ?? null,
+  lists: i.lists ?? [],
 })
 
 export interface Buddy {
@@ -261,6 +267,8 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
       if ('done' in patch) row.done = patch.done
       if ('doneBy' in patch) row.done_by = patch.doneBy ?? null
       if ('info' in patch) row.info = patch.info ?? null
+      if ('geo' in patch) row.geo = patch.geo ?? null
+      if ('lists' in patch) row.lists = patch.lists ?? []
       if ('doneAt' in patch) row.done_at = patch.doneAt ? new Date(patch.doneAt).toISOString() : null
       supabase.from('items').update(row).eq('id', id).then(({ error }) => {
         if (error) {
@@ -279,6 +287,23 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
   )
 
   const setInfo = useCallback((id: string, info: SpotInfo | undefined) => patchItem(id, { info }), [patchItem])
+  const setGeo = useCallback((id: string, geo: Geo) => patchItem(id, { geo }), [patchItem])
+
+  // ── collections (stored as names on each spot) ────────────────────────────
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  /** Rename (to a name) or delete (to null) a collection on every spot in it. */
+  const editList = useCallback(
+    (name: string, to: string | null) => {
+      for (const x of itemsRef.current) {
+        if (!x.lists?.includes(name)) continue
+        const next = x.lists.filter((l) => l !== name)
+        if (to && !next.includes(to)) next.push(to)
+        patchItem(x.id, { lists: next.length ? next : undefined })
+      }
+    },
+    [patchItem],
+  )
 
   const toggleDone = useCallback(
     (id: string) => {
@@ -402,6 +427,8 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
     add,
     update,
     setInfo,
+    setGeo,
+    editList,
     toggleDone,
     remove,
     shuffle,

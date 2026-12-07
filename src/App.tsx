@@ -2,23 +2,27 @@ import { App as CapApp } from '@capacitor/app'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import type { User } from '@supabase/supabase-js'
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BuddiesSheet } from './components/BuddiesSheet'
 import { CatArt } from './components/CatArt'
 import { FilterSheet } from './components/FilterSheet'
 import { ItemSheet } from './components/ItemSheet'
+import { ListSheet } from './components/ListSheet'
+import { PlanSheet } from './components/PlanSheet'
 import { ListView } from './components/ListView'
 import { Onboarding } from './components/Onboarding'
 import { PinPad } from './components/PinPad'
 import { SettingsSheet } from './components/SettingsSheet'
 import { SignInScreen } from './components/SignInScreen'
 import { SpotSheet } from './components/SpotSheet'
-import { TabBar, type Tab } from './components/TabBar'
+import { TAB_ORDER, TabBar, type Tab } from './components/TabBar'
 import { Toast, type ToastData } from './components/Toast'
 import { WeekendView } from './components/WeekendView'
 import { signOut, useSession } from './lib/auth'
 import { useDecoy } from './lib/decoy'
-import { applyFilters, DEFAULT_FILTERS, type Filters, type ListTab } from './lib/filters'
+import { fetchInfo, infoInflight } from './lib/ai'
+import { applyFilters, DEFAULT_FILTERS, listsOf, type Filters, type ListTab } from './lib/filters'
+import { distanceTo, useGeocoder, useMyLocation } from './lib/geo'
 import { ensurePermission, isNative, permissionState, sendTest } from './lib/notify'
 import { thud } from './lib/haptics'
 import { usePrivacy } from './lib/privacy'
@@ -26,6 +30,9 @@ import { useTheme } from './lib/theme'
 import { useSharedText } from './lib/share'
 import { useStore } from './lib/store'
 import type { Item, Profile } from './lib/types'
+
+// Leaflet and the map only load when the Map tab is first opened.
+const MapView = lazy(() => import('./components/MapView'))
 
 const NONE: never[] = []
 const NO_PROFILES: Record<string, Profile> = {}
@@ -82,12 +89,17 @@ function Main({ user }: { user: User }) {
   const s = priv ? { ...real, ...decoy } : real
   const [pin, setPin] = useState<null | 'set' | 'set-on' | 'unlock'>(null)
   const [tab, setTab] = useState<Tab>('list')
-  const [sheet, setSheet] = useState<null | 'item' | 'spot' | 'settings' | 'filters' | 'buddies'>(null)
+  const [sheet, setSheet] = useState<null | 'item' | 'spot' | 'settings' | 'filters' | 'buddies' | 'plan' | 'list'>(null)
+  const [planIds, setPlanIds] = useState<string[]>([])
+  const [editingList, setEditingList] = useState<string | null>(null)
+  const [prevTab, setPrevTab] = useState<Tab>('list')
   const [spotId, setSpotId] = useState<string | null>(null)
   const [editing, setEditing] = useState<Item | null>(null)
   const [listTab, setListTab] = useState<ListTab>('todo')
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS)
   const [permission, setPermission] = useState<string>('web')
+  const loc = useMyLocation()
+  const geoPending = useGeocoder(s.items, s.setGeo, s.loaded !== false)
 
   const refreshPermission = useCallback(() => {
     permissionState().then(setPermission).catch(() => {})
@@ -126,6 +138,31 @@ function Main({ user }: { user: User }) {
   const sRef = useRef(s)
   sRef.current = s
 
+  // Look up the weekend picks' guides (hours, prices) in the background, so closed days show up.
+  const picksKey = s.picks.map((i) => i.id).join(',')
+  useEffect(() => {
+    if (tab !== 'weekend') return
+    let cancelled = false
+    ;(async () => {
+      for (const it of sRef.current.picks) {
+        if (cancelled) break
+        if (it.info || infoInflight.has(it.id)) continue
+        const p = fetchInfo(it)
+        infoInflight.set(it.id, p)
+        try {
+          sRef.current.setInfo(it.id, await p)
+        } catch {
+          break // assistant busy or offline: try again next time
+        } finally {
+          infoInflight.delete(it.id)
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tab, picksKey])
+
   const requestPermission = useCallback(async () => {
     await ensurePermission()
     refreshPermission()
@@ -157,6 +194,27 @@ function Main({ user }: { user: User }) {
     setSpotId(item.id)
     setSheet('spot')
   }, [])
+  const openPlan = useCallback((ids: string[]) => {
+    setPlanIds(ids)
+    setSheet('plan')
+  }, [])
+  const openListEdit = useCallback((name: string) => {
+    setEditingList(name)
+    setSheet('list')
+  }, [])
+  const locate = useCallback(async () => {
+    const p = await loc.request()
+    if (!p) showToast('Couldn’t get your location — check it’s allowed for Wanderlist')
+    return p
+  }, [loc, showToast])
+  // From the filter sheet: "Nearest first" needs the location before it can sort.
+  const sheetFilters = useCallback(
+    async (f: Filters) => {
+      if (f.sort === 'nearest' && !loc.here && !(await locate())) return
+      setFilters(f)
+    },
+    [loc.here, locate],
+  )
   const openSettings = useCallback(() => setSheet('settings'), [])
   const openFilters = useCallback(() => setSheet('filters'), [])
   const openBuddies = useCallback(() => setSheet('buddies'), [])
@@ -251,6 +309,7 @@ function Main({ user }: { user: User }) {
   const me = s.myProfile
   const profiles = priv ? NO_PROFILES : s.profiles
   const spotItem = spotId ? s.items.find((i) => i.id === spotId) : undefined
+  const allLists = listsOf(s.items).map((l) => l.name)
 
   if (!me.username) {
     return (
@@ -278,7 +337,7 @@ function Main({ user }: { user: User }) {
         {/* Swap tabs instantly (no waiting on an exit animation), then ease the new one in. */}
           <motion.div
             key={tab}
-            initial={{ opacity: 0, x: tab === 'weekend' ? 16 : -16 }}
+            initial={{ opacity: 0, x: TAB_ORDER.indexOf(tab) >= TAB_ORDER.indexOf(prevTab) ? 16 : -16 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
           >
@@ -305,7 +364,24 @@ function Main({ user }: { user: User }) {
                 guest={priv}
                 onHold={onHold}
                 holdMs={priv ? 2000 : 1000}
+                here={loc.here}
+                locStatus={loc.status}
+                onLocate={locate}
+                onEditList={openListEdit}
+                onPlan={openPlan}
               />
+            ) : tab === 'map' ? (
+              <Suspense fallback={<div className="h-[100dvh]" />}>
+                <MapView
+                  items={s.items}
+                  here={loc.here}
+                  locStatus={loc.status}
+                  onLocate={locate}
+                  onOpen={openSpot}
+                  pending={geoPending}
+                  onPlan={openPlan}
+                />
+              </Suspense>
             ) : (
               <WeekendView
                 picks={s.picks}
@@ -322,6 +398,7 @@ function Main({ user }: { user: User }) {
                 onEnableNotifications={requestPermission}
                 me={me.id}
                 profiles={profiles}
+                onPlan={openPlan}
               />
             )}
           </motion.div>
@@ -331,6 +408,7 @@ function Main({ user }: { user: User }) {
       <TabBar
         tab={tab}
         onTab={(t) => {
+          setPrevTab(tab)
           setTab(t)
           window.scrollTo({ top: 0 })
         }}
@@ -343,6 +421,8 @@ function Main({ user }: { user: User }) {
         open={sheet === 'item'}
         editing={editing}
         shared={shared}
+        allLists={allLists}
+        defaultList={filters.list}
         onClose={() => setSheet(null)}
         onSave={(data) => {
           if (editing) {
@@ -374,14 +454,42 @@ function Main({ user }: { user: User }) {
         onEdit={openEdit}
         onToggleDone={toggleDone}
         onInfo={s.setInfo}
+        distance={spotItem ? distanceTo(spotItem, loc.here) : null}
+      />
+
+      <PlanSheet
+        open={sheet === 'plan'}
+        initial={planIds}
+        items={s.items}
+        here={loc.here}
+        now={s.now}
+        onClose={() => setSheet(null)}
+        onOpen={openSpot}
+      />
+
+      <ListSheet
+        name={sheet === 'list' ? editingList : null}
+        count={editingList ? s.items.filter((i) => i.lists?.includes(editingList)).length : 0}
+        taken={allLists}
+        onClose={() => setSheet(null)}
+        onRename={(from, to) => {
+          s.editList(from, to)
+          setFilters((f) => (f.list === from ? { ...f, list: to } : f))
+          showToast(`Renamed to “${to}”`)
+        }}
+        onDelete={(name) => {
+          s.editList(name, null)
+          setFilters((f) => (f.list === name ? { ...f, list: null } : f))
+          showToast(`Deleted “${name}”`)
+        }}
       />
 
       <FilterSheet
         open={sheet === 'filters'}
         onClose={() => setSheet(null)}
         filters={filters}
-        onChange={setFilters}
-        resultCount={applyFilters(s.items, filters, listTab, me.id).length}
+        onChange={sheetFilters}
+        resultCount={applyFilters(s.items, filters, listTab, me.id, loc.here).length}
         people={[me, ...buddyProfiles]}
         me={me.id}
       />

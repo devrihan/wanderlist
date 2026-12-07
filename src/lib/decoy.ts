@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { DEFAULT_SETTINGS, type Item, type Settings, type SpotInfo } from './types'
+import { DEFAULT_SETTINGS, type Geo, type Item, type Settings, type SpotInfo } from './types'
 import { cycleAnchor, dateKey, pickItems, picksFor, type Overrides } from './weekend'
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
@@ -30,6 +30,21 @@ export function useDecoy(me: string, now: Date) {
 
   const setInfo = useCallback((id: string, info: SpotInfo | undefined) => {
     setItems((xs) => xs.map((x) => (x.id === id ? { ...x, info } : x)))
+  }, [])
+
+  const setGeo = useCallback((id: string, geo: Geo) => {
+    setItems((xs) => xs.map((x) => (x.id === id ? { ...x, geo } : x)))
+  }, [])
+
+  const editList = useCallback((name: string, to: string | null) => {
+    setItems((xs) =>
+      xs.map((x) => {
+        if (!x.lists?.includes(name)) return x
+        const next = x.lists.filter((l) => l !== name)
+        if (to && !next.includes(to)) next.push(to)
+        return { ...x, lists: next.length ? next : undefined }
+      }),
+    )
   }, [])
 
   const toggleDone = useCallback(
@@ -84,5 +99,5 @@ export function useDecoy(me: string, now: Date) {
     setOverrides({})
   }, [])
 
-  return { items, settings, setSettings, picks, pool, add, update, setInfo, toggleDone, remove, shuffle, swapOne, reset }
+  return { items, settings, setSettings, picks, pool, add, update, setInfo, setGeo, editList, toggleDone, remove, shuffle, swapOne, reset }
 }

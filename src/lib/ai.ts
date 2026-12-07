@@ -27,6 +27,9 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
+/** Guide lookups in progress, by spot id, shared by the spot sheet and weekend prefetch. */
+export const infoInflight = new Map<string, Promise<SpotInfo>>()
+
 export const fetchInfo = (item: Item) =>
   call<{ info: Omit<SpotInfo, 'updatedAt'> }>({ action: 'info', spot: spotOf(item), kind: item.category }).then(
     (r): SpotInfo => ({ ...r.info, updatedAt: Date.now() }),
@@ -141,3 +144,38 @@ export const spotFromLink = (text: string) =>
   call<{ spot: LinkSpot }>({ action: 'link', text: text.slice(0, 2000) }).then((r) => r.spot)
 
 export const hasLink = (text: string) => /https?:\/\/\S+/i.test(text)
+
+// ── day planner ────────────────────────────────────────────────────────────
+
+export type Transport = 'cab' | 'transit' | 'own'
+
+export interface PlanRequest {
+  day: string
+  start: string
+  transport: Transport
+  from?: { label: string; lat: number; lng: number }
+  spots: {
+    id: string
+    title: string
+    category: string
+    where: string
+    hours?: string
+    closedToday?: boolean
+    bestTime?: string
+    price?: string
+    lat?: number
+    lng?: number
+  }[]
+  /** Straight-line km between spots (and from the start), when positions are known. */
+  distances?: Record<string, number>
+}
+
+export interface DayPlan {
+  title: string
+  summary: string
+  stops: { id: string; time: string; stay: string; travel?: string; note: string }[]
+  skipped: { id: string; reason: string }[]
+  tips: string[]
+}
+
+export const planDay = (req: PlanRequest) => call<{ plan: DayPlan }>({ action: 'plan', ...req }).then((r) => r.plan)

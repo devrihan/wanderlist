@@ -1,9 +1,11 @@
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion'
 import { LITE } from '../lib/perf'
 import { CatArt } from './CatArt'
-import { Check, MapPin, Trash2 } from 'lucide-react'
+import { Check, MapPin, Navigation2, Trash2 } from 'lucide-react'
 import { forwardRef, memo, useEffect, useRef } from 'react'
+import { formatKm } from '../lib/geo'
 import { success, thud } from '../lib/haptics'
+import { isClosedOn, priceTag } from '../lib/hours'
 import { catOf, type Item, type Profile } from '../lib/types'
 import { Avatar } from './Avatar'
 
@@ -15,15 +17,20 @@ interface Props {
   onDelete: (id: string) => void
   /** set when the spot was added by a buddy */
   owner?: Profile
+  /** km from the user, when both positions are known */
+  distance?: number | null
 }
 
 const THRESHOLD = 96
 
 export const ItemCard = memo(forwardRef<HTMLLIElement, Props>(function ItemCard(
-  { item, index, onOpen, onToggle, onDelete, owner },
+  { item, index, onOpen, onToggle, onDelete, owner, distance },
   ref,
 ) {
   const c = catOf(item.category)
+  const price = priceTag(item.info)
+  const closed = !item.done && isClosedOn(item, new Date().getDay())
+  const hasMeta = !item.done && (distance != null || price || closed)
   const x = useMotionValue(0)
   const delOpacity = useTransform(x, [-THRESHOLD, -24], [1, 0])
   const delScale = useTransform(x, [-THRESHOLD * 1.4, -THRESHOLD, -24], [1.15, 1, 0.6])
@@ -118,6 +125,18 @@ export const ItemCard = memo(forwardRef<HTMLLIElement, Props>(function ItemCard(
               </span>
             )}
           </div>
+          {hasMeta && (
+            <div className="mt-1 flex items-center gap-1.5 text-[11.5px] font-semibold">
+              {distance != null && (
+                <span className="flex items-center gap-1 rounded-full bg-paper-2 px-2 py-0.5 text-ink-2">
+                  <Navigation2 className="size-3 rotate-45 text-accent" strokeWidth={2.6} />
+                  {formatKm(distance)}
+                </span>
+              )}
+              {price && <span className="rounded-full bg-paper-2 px-2 py-0.5 text-ink-2">{price}</span>}
+              {closed && <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-700 dark:text-amber-300">Closed today</span>}
+            </div>
+          )}
         </div>
         <CheckButton done={item.done} onToggle={() => onToggle(item.id)} />
       </motion.div>

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { CatArt } from './CatArt'
-import { Check, Link2, Loader2, MapPin, RotateCcw, StickyNote, Trash2, X } from 'lucide-react'
+import { Check, FolderPlus, Link2, Loader2, MapPin, Plus, RotateCcw, StickyNote, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { hasLink, spotFromLink } from '../lib/ai'
 import { success, tap } from '../lib/haptics'
@@ -11,20 +11,25 @@ interface Props {
   open: boolean
   editing: Item | null
   onClose: () => void
-  onSave: (data: { title: string; category: CategoryId; note?: string; location?: string }) => void
+  onSave: (data: { title: string; category: CategoryId; note?: string; location?: string; lists?: string[] }) => void
   onDelete: (id: string) => void
   onToggleDone: (id: string) => void
   /** Text shared from another app; `key` changes for each new share. */
   shared?: { text: string; key: number } | null
+  /** Collections already in use, to pick from. */
+  allLists: string[]
+  /** New spots start in this collection (the one being viewed). */
+  defaultList?: string | null
 }
 
 type LinkState = { status: 'idle' } | { status: 'loading' } | { status: 'done' } | { status: 'error'; message: string }
 
-export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDone, shared }: Props) {
+export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDone, shared, allLists, defaultList }: Props) {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<CategoryId>('place')
   const [location, setLocation] = useState('')
   const [note, setNote] = useState('')
+  const [lists, setLists] = useState<string[]>([])
   const [shake, setShake] = useState(0)
   const [link, setLink] = useState('')
   const [linkState, setLinkState] = useState<LinkState>({ status: 'idle' })
@@ -58,6 +63,7 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
     setCategory(editing?.category ?? 'place')
     setLocation(editing?.location ?? '')
     setNote(editing?.note ?? '')
+    setLists(editing ? (editing.lists ?? []) : defaultList ? [defaultList] : [])
     setLinkState({ status: 'idle' })
     setLink('')
     if (editing) return
@@ -93,6 +99,7 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
       category,
       location: location.trim() || undefined,
       note: note.trim() || undefined,
+      lists: lists.length ? lists : undefined,
     })
   }
 
@@ -238,6 +245,11 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
           </div>
         </div>
 
+        <div>
+          <Label>Lists</Label>
+          <ListPicker all={allLists} value={lists} onChange={setLists} />
+        </div>
+
         <motion.button
           type="submit"
           disabled={busy}
@@ -277,4 +289,77 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
 
 function Label({ children }: { children: React.ReactNode }) {
   return <div className="mb-2 px-1 text-[12px] font-bold tracking-[0.08em] text-ink-3 uppercase">{children}</div>
+}
+
+function ListPicker({ all, value, onChange }: { all: string[]; value: string[]; onChange: (v: string[]) => void }) {
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const options = [...new Set([...all, ...value])]
+  const add = () => {
+    const n = name.trim().replace(/\s+/g, ' ').slice(0, 32)
+    if (n) {
+      const existing = options.find((o) => o.toLowerCase() === n.toLowerCase()) ?? n
+      if (!value.includes(existing)) onChange([...value, existing])
+    }
+    setName('')
+    setAdding(false)
+  }
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((l) => {
+        const on = value.includes(l)
+        return (
+          <motion.button
+            key={l}
+            type="button"
+            whileTap={{ scale: 0.94 }}
+            onClick={() => {
+              tap()
+              onChange(on ? value.filter((x) => x !== l) : [...value, l])
+            }}
+            className={`flex items-center gap-1.5 rounded-full border-[1.5px] px-3.5 py-2 text-[13.5px] font-semibold transition-colors ${on ? 'border-ink bg-ink text-paper' : 'border-line bg-surface text-ink-2'}`}
+          >
+            {on && <Check className="size-3.5" strokeWidth={3} />}
+            {l}
+          </motion.button>
+        )
+      })}
+      {adding ? (
+        <div className="flex items-center gap-1 rounded-full border-[1.5px] border-accent bg-surface py-1 pr-1 pl-3.5">
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                add()
+              } else if (e.key === 'Escape') setAdding(false)
+            }}
+            onBlur={add}
+            placeholder="Goa trip, Date ideas…"
+            maxLength={32}
+            enterKeyHint="done"
+            className="w-36 bg-transparent text-[13.5px] font-semibold outline-none placeholder:text-ink-3"
+          />
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={add} aria-label="Add list" className="grid size-7 place-items-center rounded-full bg-accent text-white">
+            <Plus className="size-4" strokeWidth={2.8} />
+          </button>
+        </div>
+      ) : (
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.94 }}
+          onClick={() => {
+            tap()
+            setAdding(true)
+          }}
+          className="flex items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-line px-3.5 py-2 text-[13.5px] font-semibold text-ink-3"
+        >
+          <FolderPlus className="size-4" />
+          {options.length ? 'New list' : 'Add to a list'}
+        </motion.button>
+      )}
+    </div>
+  )
 }
