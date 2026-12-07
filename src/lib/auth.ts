@@ -1,5 +1,4 @@
 import { Capacitor } from '@capacitor/core'
-import { SocialLogin } from '@capgo/capacitor-social-login'
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
@@ -7,11 +6,15 @@ import { supabase } from './supabase'
 const webClientId = import.meta.env.VITE_GOOGLE_WEB_CLIENT_ID as string | undefined
 const native = Capacitor.isNativePlatform()
 
-let initialized: Promise<void> | null = null
+// Only needed on Android, so it's loaded on demand rather than in the startup bundle.
+let initialized: Promise<typeof import('@capgo/capacitor-social-login').SocialLogin> | null = null
 function init() {
   if (!initialized) {
-    initialized = SocialLogin.initialize({
-      google: { webClientId, mode: 'online', skipAuthOnlyAuthorizationAfterSignIn: true },
+    initialized = import('@capgo/capacitor-social-login').then(async ({ SocialLogin }) => {
+      await SocialLogin.initialize({
+        google: { webClientId, mode: 'online', skipAuthOnlyAuthorizationAfterSignIn: true },
+      })
+      return SocialLogin
     })
   }
   return initialized
@@ -27,7 +30,7 @@ export async function signInWithGoogle() {
     return
   }
   if (!webClientId) throw new Error('Google sign-in is not configured')
-  await init()
+  const SocialLogin = await init()
   const res = await SocialLogin.login({
     provider: 'google',
     options: { style: 'bottom', filterByAuthorizedAccounts: false, autoSelectEnabled: true },
@@ -43,7 +46,7 @@ export async function signInWithGoogle() {
 
 export async function signOut() {
   if (native) {
-    await init()
+    const SocialLogin = await init()
     await SocialLogin.logout({ provider: 'google' }).catch(() => {})
   }
   await supabase.auth.signOut()

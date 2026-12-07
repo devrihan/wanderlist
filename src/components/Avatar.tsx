@@ -1,4 +1,4 @@
-import { avatarUri } from '../lib/avatar'
+import { useAvatar } from '../lib/avatar'
 import type { Profile } from '../lib/types'
 
 interface Props {
@@ -9,7 +9,7 @@ interface Props {
 }
 
 export function Avatar({ profile, size = 36, ring, className = '' }: Props) {
-  const src = profile ? avatarUri(profile.avatar_style, profile.avatar_seed) : undefined
+  const src = useAvatar(profile?.avatar_style, profile?.avatar_seed)
   return (
     <span
       className={`inline-grid shrink-0 place-items-center overflow-hidden rounded-full bg-paper-2 ${ring ? 'ring-2 ring-white' : ''} ${className}`}
@@ -17,10 +17,20 @@ export function Avatar({ profile, size = 36, ring, className = '' }: Props) {
     >
       {src ? (
         <img src={src} alt={profile?.username ? `@${profile.username}` : 'avatar'} className="size-full" draggable={false} />
-      ) : (
+      ) : profile ? null : (
         <span className="text-[45%] text-ink-3">?</span>
       )}
     </span>
+  )
+}
+
+/** A bare avatar image that loads its style on demand. */
+export function AvatarImg({ avatarStyle, seed, alt = '', className = '' }: { avatarStyle: string; seed: string; alt?: string; className?: string }) {
+  const src = useAvatar(avatarStyle, seed)
+  return src ? (
+    <img src={src} alt={alt} className={className} draggable={false} />
+  ) : (
+    <span className={`block bg-paper-2 ${className}`} />
   )
 }
 

@@ -11,6 +11,7 @@ import { Onboarding } from './components/Onboarding'
 import { PinPad } from './components/PinPad'
 import { SettingsSheet } from './components/SettingsSheet'
 import { SignInScreen } from './components/SignInScreen'
+import { SpotSheet } from './components/SpotSheet'
 import { TabBar, type Tab } from './components/TabBar'
 import { Toast, type ToastData } from './components/Toast'
 import { WeekendView } from './components/WeekendView'
@@ -21,10 +22,10 @@ import { ensurePermission, isNative, permissionState, sendTest } from './lib/not
 import { thud } from './lib/haptics'
 import { usePrivacy } from './lib/privacy'
 import { useStore } from './lib/store'
-import type { Item } from './lib/types'
+import type { Item, Profile } from './lib/types'
 
 const NONE: never[] = []
-const NO_PROFILES = {}
+const NO_PROFILES: Record<string, Profile> = {}
 const NO_INVITES: never[] = []
 
 export default function App() {
@@ -77,7 +78,8 @@ function Main({ user }: { user: User }) {
   const s = priv ? { ...real, ...decoy } : real
   const [pin, setPin] = useState<null | 'set' | 'set-on' | 'unlock'>(null)
   const [tab, setTab] = useState<Tab>('list')
-  const [sheet, setSheet] = useState<null | 'item' | 'settings' | 'filters' | 'buddies'>(null)
+  const [sheet, setSheet] = useState<null | 'item' | 'spot' | 'settings' | 'filters' | 'buddies'>(null)
+  const [spotId, setSpotId] = useState<string | null>(null)
   const [editing, setEditing] = useState<Item | null>(null)
   const [listTab, setListTab] = useState<ListTab>('todo')
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS)
@@ -133,6 +135,10 @@ function Main({ user }: { user: User }) {
   const openEdit = useCallback((item: Item) => {
     setEditing(item)
     setSheet('item')
+  }, [])
+  const openSpot = useCallback((item: Item) => {
+    setSpotId(item.id)
+    setSheet('spot')
   }, [])
   const openSettings = useCallback(() => setSheet('settings'), [])
   const openFilters = useCallback(() => setSheet('filters'), [])
@@ -227,6 +233,7 @@ function Main({ user }: { user: User }) {
 
   const me = s.myProfile
   const profiles = priv ? NO_PROFILES : s.profiles
+  const spotItem = spotId ? s.items.find((i) => i.id === spotId) : undefined
 
   if (!me.username) {
     return (
@@ -251,19 +258,18 @@ function Main({ user }: { user: User }) {
         exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.15, ease: 'easeIn' } }}
         transition={{ duration: 0.3, ease: [0.32, 0.72, 0, 1] }}
       >
-        <AnimatePresence mode="wait" initial={false}>
+        {/* Swap tabs instantly (no waiting on an exit animation), then ease the new one in. */}
           <motion.div
             key={tab}
-            initial={{ opacity: 0, x: tab === 'weekend' ? 24 : -24 }}
+            initial={{ opacity: 0, x: tab === 'weekend' ? 16 : -16 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: tab === 'weekend' ? -24 : 24, transition: { duration: 0.12, ease: 'easeIn' } }}
-            transition={{ duration: 0.22, ease: [0.32, 0.72, 0, 1] }}
+            transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
           >
             {tab === 'list' ? (
               <ListView
                 items={s.items}
                 now={s.now}
-                onOpen={openEdit}
+                onOpen={openSpot}
                 onToggle={toggleDone}
                 onDelete={remove}
                 onAdd={openAdd}
@@ -293,6 +299,7 @@ function Main({ user }: { user: User }) {
                 onShuffle={s.shuffle}
                 onSwap={s.swapOne}
                 onDone={toggleDone}
+                onOpen={openSpot}
                 onAdd={openAdd}
                 onSettings={openSettings}
                 onEnableNotifications={requestPermission}
@@ -301,7 +308,6 @@ function Main({ user }: { user: User }) {
               />
             )}
           </motion.div>
-        </AnimatePresence>
       </motion.main>
       </AnimatePresence>
 
@@ -322,7 +328,10 @@ function Main({ user }: { user: User }) {
         onClose={() => setSheet(null)}
         onSave={(data) => {
           if (editing) {
-            s.update(editing.id, data)
+            // Name/place/type changed → the cached AI guide is about something else now.
+            const stale =
+              data.title !== editing.title || (data.location ?? '') !== (editing.location ?? '') || data.category !== editing.category
+            s.update(editing.id, stale ? { ...data, info: undefined } : data)
             showToast('Saved')
           } else {
             const first = s.items.length === 0
@@ -330,13 +339,23 @@ function Main({ user }: { user: User }) {
             showToast(`Added “${data.title}”`)
             if (first && !priv && permission === 'prompt') setTimeout(requestPermission, 700)
           }
-          setSheet(null)
+          // Edits start from the spot view, so go back to it.
+          setSheet(editing ? 'spot' : null)
         }}
         onDelete={remove}
         onToggleDone={(id) => {
           toggleDone(id)
           setSheet(null)
         }}
+      />
+
+      <SpotSheet
+        item={sheet === 'spot' ? (spotItem ?? null) : null}
+        owner={spotItem?.owner && spotItem.owner !== me.id ? profiles[spotItem.owner] : undefined}
+        onClose={() => setSheet(null)}
+        onEdit={openEdit}
+        onToggleDone={toggleDone}
+        onInfo={s.setInfo}
       />
 
       <FilterSheet

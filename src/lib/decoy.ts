@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { DEFAULT_SETTINGS, type Item, type Settings } from './types'
+import { DEFAULT_SETTINGS, type Item, type Settings, type SpotInfo } from './types'
 import { cycleAnchor, dateKey, pickItems, picksFor, type Overrides } from './weekend'
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
@@ -26,6 +26,10 @@ export function useDecoy(me: string, now: Date) {
 
   const update = useCallback((id: string, patch: Partial<Item>) => {
     setItems((xs) => xs.map((x) => (x.id === id ? { ...x, note: undefined, location: undefined, ...patch } : x)))
+  }, [])
+
+  const setInfo = useCallback((id: string, info: SpotInfo | undefined) => {
+    setItems((xs) => xs.map((x) => (x.id === id ? { ...x, info } : x)))
   }, [])
 
   const toggleDone = useCallback(
@@ -80,5 +84,5 @@ export function useDecoy(me: string, now: Date) {
     setOverrides({})
   }, [])
 
-  return { items, settings, setSettings, picks, pool, add, update, toggleDone, remove, shuffle, swapOne, reset }
+  return { items, settings, setSettings, picks, pool, add, update, setInfo, toggleDone, remove, shuffle, swapOne, reset }
 }

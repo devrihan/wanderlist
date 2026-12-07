@@ -11,6 +11,28 @@ export interface Item {
   doneAt?: number
   owner?: string
   doneBy?: string
+  /** AI-generated details (dishes, tickets, tips…), cached on the spot. */
+  info?: SpotInfo
+}
+
+export type BookingPlatform = 'district' | 'swiggy' | 'eazydiner' | 'bookmyshow' | 'official'
+
+export interface SpotInfo {
+  summary: string
+  /** Best-known full address, used for navigation. */
+  address?: string
+  /** "₹1,200 for two", "Free entry", "₹50 per person"… */
+  price?: string
+  free?: boolean
+  hours?: string
+  rating?: string
+  bestTime?: string
+  /** Best dishes for food spots, must-sees / things to do elsewhere. */
+  highlights: { name: string; note?: string; price?: string }[]
+  tips: string[]
+  /** Direct pages found on booking platforms. */
+  links: Partial<Record<BookingPlatform, string>>
+  updatedAt: number
 }
 
 export interface Profile {

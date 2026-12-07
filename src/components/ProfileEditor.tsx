@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { AtSign, Check, Dices, Loader2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { AVATAR_STYLES, avatarUri, randomSeed, type AvatarStyle } from '../lib/avatar'
+import { AVATAR_STYLES, randomSeed, type AvatarStyle } from '../lib/avatar'
+import { AvatarImg } from './Avatar'
 import { tap, thud } from '../lib/haptics'
 import { supabase } from '../lib/supabase'
 import type { Profile } from '../lib/types'
@@ -75,16 +76,16 @@ export function ProfileEditor({ profile, cta, onSave }: Props) {
       <div className="flex flex-col items-center">
         <div className="relative">
           <AnimatePresence mode="popLayout">
-            <motion.img
+            <motion.div
               key={`${style}:${seed}`}
-              src={avatarUri(style, seed)}
-              alt="Your avatar"
               className="size-32 rounded-full shadow-xl shadow-ink/15 ring-4 ring-white"
               initial={{ scale: 0.6, opacity: 0, rotate: -20 }}
               animate={{ scale: 1, opacity: 1, rotate: 0 }}
               exit={{ scale: 0.6, opacity: 0, rotate: 20 }}
               transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-            />
+            >
+              <AvatarImg avatarStyle={style} seed={seed} alt="Your avatar" className="size-full rounded-full" />
+            </motion.div>
           </AnimatePresence>
           <motion.button
             whileTap={{ scale: 0.85 }}
@@ -120,7 +121,7 @@ export function ProfileEditor({ profile, cta, onSave }: Props) {
                 }}
                 className={`flex shrink-0 flex-col items-center gap-1.5 rounded-2xl border-[1.5px] p-2 pb-1.5 transition-colors ${on ? 'border-accent bg-accent/8' : 'border-line bg-white'}`}
               >
-                <img src={avatarUri(st, seed)} alt="" className="size-12 rounded-full" />
+                <AvatarImg avatarStyle={st} seed={seed} className="size-12 rounded-full" />
                 <span className={`text-[11.5px] font-bold ${on ? 'text-accent-ink' : 'text-ink-3'}`}>{AVATAR_STYLES[st].label}</span>
               </motion.button>
             )
@@ -145,7 +146,7 @@ export function ProfileEditor({ profile, cta, onSave }: Props) {
               }}
               className={`relative aspect-square rounded-full p-0.5 transition-shadow ${s === seed ? 'ring-[3px] ring-accent' : ''}`}
             >
-              <img src={avatarUri(style, s)} alt="" className="size-full rounded-full" />
+              <AvatarImg avatarStyle={style} seed={s} className="size-full rounded-full" />
             </motion.button>
           ))}
         </div>

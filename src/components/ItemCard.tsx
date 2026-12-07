@@ -1,6 +1,6 @@
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion'
 import { Check, MapPin, Trash2 } from 'lucide-react'
-import { forwardRef, memo } from 'react'
+import { forwardRef, memo, useEffect, useRef } from 'react'
 import { success, thud } from '../lib/haptics'
 import { catOf, type Item, type Profile } from '../lib/types'
 import { Avatar } from './Avatar'
@@ -42,7 +42,7 @@ export const ItemCard = memo(forwardRef<HTMLLIElement, Props>(function ItemCard(
   return (
     <motion.li
       ref={ref}
-      layout
+      layout="position"
       initial={{ opacity: 0, y: 16, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.2 } }}
@@ -115,20 +115,32 @@ export const ItemCard = memo(forwardRef<HTMLLIElement, Props>(function ItemCard(
 }))
 
 function CheckButton({ done, onToggle }: { done: boolean; onToggle: () => void }) {
+  // The card around this button is draggable (swipe) and tappable (open). Both use native
+  // pointerdown listeners, so a React stopPropagation is too late — stop it natively here,
+  // otherwise the card swallows the press and the tick never toggles.
+  const ref = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const stop = (e: Event) => e.stopPropagation()
+    el.addEventListener('pointerdown', stop)
+    return () => el.removeEventListener('pointerdown', stop)
+  }, [])
   return (
-    <motion.button
+    <button
+      ref={ref}
+      type="button"
       aria-label={done ? 'Mark as not visited' : 'Mark as visited'}
-      onTap={(e) => {
+      onClick={(e) => {
         e.stopPropagation()
         if (!done) success()
         onToggle()
       }}
-      onPointerDownCapture={(e) => e.stopPropagation()}
-      whileTap={{ scale: 0.85 }}
-      className="grid size-10 shrink-0 place-items-center"
+      className="grid size-11 shrink-0 place-items-center transition-transform active:scale-[0.85]"
     >
       <motion.div
         className="grid size-7 place-items-center rounded-full border-2"
+        initial={false}
         animate={{
           backgroundColor: done ? '#10b981' : 'rgba(255,255,255,0)',
           borderColor: done ? '#10b981' : '#d6cfc5',
@@ -145,6 +157,6 @@ function CheckButton({ done, onToggle }: { done: boolean; onToggle: () => void }
           />
         </svg>
       </motion.div>
-    </motion.button>
+    </button>
   )
 }

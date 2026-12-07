@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { reschedule } from './notify'
 import { loadArray, loadObject, save } from './storage'
 import { supabase } from './supabase'
-import { DEFAULT_SETTINGS, type BuddyRow, type CategoryId, type Item, type Profile, type Settings } from './types'
+import { DEFAULT_SETTINGS, type BuddyRow, type CategoryId, type Item, type Profile, type Settings, type SpotInfo } from './types'
 import { cycleAnchor, dateKey, pickItems, picksFor, type Overrides } from './weekend'
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
@@ -21,6 +21,7 @@ interface ItemRow {
   done_by: string | null
   done_at: string | null
   created_at: string
+  info?: SpotInfo | null
 }
 
 const fromRow = (r: ItemRow): Item => ({
@@ -34,6 +35,7 @@ const fromRow = (r: ItemRow): Item => ({
   doneBy: r.done_by ?? undefined,
   doneAt: r.done_at ? Date.parse(r.done_at) : undefined,
   createdAt: Date.parse(r.created_at),
+  info: r.info ?? undefined,
 })
 
 const toRow = (i: Item) => ({
@@ -47,6 +49,7 @@ const toRow = (i: Item) => ({
   done_by: i.doneBy ?? null,
   done_at: i.doneAt ? new Date(i.doneAt).toISOString() : null,
   created_at: new Date(i.createdAt).toISOString(),
+  info: i.info ?? null,
 })
 
 export interface Buddy {
@@ -159,8 +162,15 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
       })
       .subscribe()
 
-    const sub = Capacitor.isNativePlatform() ? CapApp.addListener('resume', () => refresh()) : null
-    const onFocus = () => document.visibilityState === 'visible' && refresh()
+    // Coming back to the app: one refetch at most every 20s (resume + visibilitychange both fire).
+    let last = Date.now()
+    const soft = () => {
+      if (Date.now() - last < 20_000) return
+      last = Date.now()
+      refresh()
+    }
+    const sub = Capacitor.isNativePlatform() ? CapApp.addListener('resume', soft) : null
+    const onFocus = () => document.visibilityState === 'visible' && soft()
     document.addEventListener('visibilitychange', onFocus)
     return () => {
       supabase.removeChannel(ch)
@@ -204,13 +214,14 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => {
     if (!ready) return
-    save(cacheKey, items)
-    save('settings', settings)
-    save('overrides', overrides)
+    // One batched write + reschedule after things settle, instead of on every change.
     clearTimeout(timer.current)
     timer.current = setTimeout(() => {
+      save(cacheKey, items)
+      save('settings', settings)
+      save('overrides', overrides)
       reschedule(pool, paused ? { ...settings, enabled: false } : settings, overrides).catch(() => {})
-    }, paused ? 0 : 800)
+    }, paused ? 0 : 600)
   }, [items, pool, settings, overrides, ready, cacheKey, paused])
 
   const anchor = useMemo(() => cycleAnchor(settings.weekday, now), [settings.weekday, now])
@@ -249,6 +260,7 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
       if ('location' in patch) row.location = patch.location ?? null
       if ('done' in patch) row.done = patch.done
       if ('doneBy' in patch) row.done_by = patch.doneBy ?? null
+      if ('info' in patch) row.info = patch.info ?? null
       if ('doneAt' in patch) row.done_at = patch.doneAt ? new Date(patch.doneAt).toISOString() : null
       supabase.from('items').update(row).eq('id', id).then(({ error }) => {
         if (error) {
@@ -265,6 +277,8 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
       patchItem(id, { note: undefined, location: undefined, ...patch }),
     [patchItem],
   )
+
+  const setInfo = useCallback((id: string, info: SpotInfo | undefined) => patchItem(id, { info }), [patchItem])
 
   const toggleDone = useCallback(
     (id: string) => {
@@ -387,6 +401,7 @@ export function useStore(me: string, myEmail: string, onError: (msg: string) => 
     pool,
     add,
     update,
+    setInfo,
     toggleDone,
     remove,
     shuffle,

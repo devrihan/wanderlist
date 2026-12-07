@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bell, BellOff, Check, ChevronRight, Dices, Navigation, RefreshCw } from 'lucide-react'
+import { Bell, BellOff, Check, ChevronRight, Dices, Navigation, RefreshCw, Sparkles } from 'lucide-react'
+import { mapsUrl } from '../lib/ai'
 import { forwardRef, memo, useState } from 'react'
 import { success, tap, thud } from '../lib/haptics'
 import { catOf, WEEKDAYS_LONG, type Item, type Profile, type Settings } from '../lib/types'
@@ -16,6 +17,7 @@ interface Props {
   onShuffle: () => void
   onSwap: (id: string) => boolean
   onDone: (id: string) => void
+  onOpen: (item: Item) => void
   onAdd: () => void
   onSettings: () => void
   onEnableNotifications: () => void
@@ -23,9 +25,6 @@ interface Props {
   profiles: Record<string, Profile>
 }
 
-export function mapsUrl(item: Item) {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location ? `${item.title} ${item.location}` : item.title)}`
-}
 
 function weekendRange(now: Date) {
   const sat = new Date(now)
@@ -119,6 +118,7 @@ export const WeekendView = memo(function WeekendView(p: Props) {
                 owner={item.owner && item.owner !== p.me ? p.profiles[item.owner] : undefined}
                 onSwap={() => p.onSwap(item.id)}
                 onDone={() => p.onDone(item.id)}
+                onOpen={() => p.onOpen(item)}
               />
             ))}
           </AnimatePresence>
@@ -192,8 +192,8 @@ export const WeekendView = memo(function WeekendView(p: Props) {
 
 const PickCard = forwardRef<
   HTMLDivElement,
-  { item: Item; index: number; canSwap: boolean; onSwap: () => void; onDone: () => void; owner?: Profile }
->(function PickCard({ item, index, canSwap, onSwap, onDone, owner }, ref) {
+  { item: Item; index: number; canSwap: boolean; onSwap: () => void; onDone: () => void; onOpen: () => void; owner?: Profile }
+>(function PickCard({ item, index, canSwap, onSwap, onDone, onOpen, owner }, ref) {
   const c = catOf(item.category)
   const [swapSpin, setSwapSpin] = useState(0)
   return (
@@ -238,8 +238,19 @@ const PickCard = forwardRef<
           className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-ink text-[13px] font-bold text-paper"
         >
           <Navigation className="size-3.5" strokeWidth={2.6} />
-          Directions
+          Go
         </motion.a>
+        <motion.button
+          whileTap={{ scale: 0.96 }}
+          onClick={() => {
+            tap()
+            onOpen()
+          }}
+          className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-accent/10 text-[13px] font-bold text-accent-ink"
+        >
+          <Sparkles className="size-3.5" strokeWidth={2.6} />
+          Details
+        </motion.button>
         {canSwap && (
           <motion.button
             whileTap={{ scale: 0.92 }}

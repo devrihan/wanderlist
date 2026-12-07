@@ -106,13 +106,9 @@ export const ListView = memo(function ListView(props: Props) {
             animate={{ opacity: 1, y: 0 }}
             className="flex items-center gap-1.5 rounded-full bg-white/70 py-1.5 pr-3 pl-2 text-[12.5px] font-semibold text-ink-2 card-shadow"
           >
-            <motion.span
-              animate={{ rotate: 360 }}
-              transition={{ duration: 18, repeat: Infinity, ease: 'linear' }}
-              className="grid place-items-center"
-            >
+            <span className="spin-slow grid place-items-center">
               <Sun className="size-4 text-accent" strokeWidth={2.5} />
-            </motion.span>
+            </span>
             {weekendLabel(now)}
           </motion.div>
           <div className="flex items-center gap-2">
