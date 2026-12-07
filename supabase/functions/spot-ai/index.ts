@@ -3,6 +3,7 @@
 //
 //   POST { action: 'info', spot, kind }            → { info }
 //   POST { action: 'chat', spot, kind, info, messages } → { reply }
+//   POST { action: 'link', text }                  → { spot: { title, category, location, note } }
 //
 // Uses gpt-oss-120b with Groq's built-in browser search so answers (dishes, prices,
 // tickets) come from the live web; falls back to the model alone if search fails.
@@ -235,6 +236,169 @@ For budget questions, suggest a concrete order with approximate prices and a tot
   return clean(reply).replace(/^#+\s*/gm, '').replace(/^\|.*\|$/gm, '').trim() || 'Sorry, I couldn’t find an answer — try rephrasing.'
 }
 
+// ── shared links ───────────────────────────────────────────────────────────
+
+const CATS = ['place', 'cafe', 'food', 'activity', 'nature', 'other']
+
+/** Plain fetch with no web search, for quick extraction jobs. */
+async function quick(messages: Msg[]) {
+  const key = Deno.env.get('GROQ_API_KEY')
+  if (!key) throw new HttpError(500, 'Assistant is not configured')
+  for (const model of [FALLBACK_MODEL, MODEL]) {
+    const res = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature: 0.2,
+        max_completion_tokens: 900,
+        reasoning_effort: 'low',
+        response_format: { type: 'json_object' },
+      }),
+    })
+    const body = await res.json().catch(() => ({}))
+    if (res.ok) return String(body.choices?.[0]?.message?.content ?? '')
+    console.error(model, 'quick failed:', body?.error?.message ?? res.status)
+  }
+  throw new HttpError(429, 'The assistant is busy right now — try again in a minute')
+}
+
+/** Refuse anything that isn't a public web host (no IPs, localhost or internal names). */
+function publicUrl(raw: string) {
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null
+  const h = u.hostname.toLowerCase()
+  if (!h.includes('.') || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return null
+  if (/^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[')) return null
+  return u
+}
+
+const decode = (s: string) =>
+  s
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#x([0-9a-f]+);/gi, (_, x) => String.fromCodePoint(parseInt(x, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+
+/** Follow redirects by hand (re-checking each hop) and pull the page's title and preview tags. */
+async function readPage(start: URL) {
+  let url = start
+  for (let hop = 0; hop < 6; hop++) {
+    const res = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(7000),
+      headers: {
+        // Many sites (Instagram, Zomato, Maps) only serve preview tags to link-preview bots.
+        'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+        'Accept-Language': 'en-IN,en;q=0.9',
+      },
+    })
+    const loc = res.headers.get('location')
+    if (res.status >= 300 && res.status < 400 && loc) {
+      await res.body?.cancel()
+      const next = publicUrl(new URL(loc, url).toString())
+      if (!next) break
+      url = next
+      continue
+    }
+    const type = res.headers.get('content-type') ?? ''
+    if (!res.ok || !type.includes('html')) {
+      await res.body?.cancel()
+      return { url: url.toString(), meta: {} as Record<string, string> }
+    }
+    // Only the head matters; stop after ~300 KB.
+    const reader = res.body!.getReader()
+    let html = ''
+    const dec = new TextDecoder()
+    while (html.length < 300_000) {
+      const { done, value } = await reader.read()
+      if (done) break
+      html += dec.decode(value, { stream: true })
+      if (html.includes('</head>')) break
+    }
+    await reader.cancel().catch(() => {})
+    const meta: Record<string, string> = {}
+    for (const m of html.matchAll(/<meta\s[^>]*>/gi)) {
+      const tag = m[0]
+      const key = /(?:property|name)=["']([^"']+)["']/i.exec(tag)?.[1]?.toLowerCase()
+      const val = /content=["']([^"']*)["']/i.exec(tag)?.[1]
+      if (key && val && /^(og:|twitter:|description$)/.test(key)) meta[key] = decode(val).slice(0, 600)
+    }
+    const title = /<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1]
+    if (title) meta.title = decode(title).trim().slice(0, 200)
+    return { url: url.toString(), meta }
+  }
+  return { url: url.toString(), meta: {} as Record<string, string> }
+}
+
+/** Google Maps keeps the place name in the path (/maps/place/<name>/@…) or in ?q=. */
+function mapsHint(raw: string) {
+  try {
+    let u = new URL(raw)
+    const cont = u.searchParams.get('continue')
+    if (u.hostname.startsWith('consent.') && cont) u = new URL(cont)
+    if (!/google\.[a-z.]+$/.test(u.hostname) || !u.pathname.startsWith('/maps')) return ''
+    const place = /\/maps\/place\/([^/]+)/.exec(u.pathname)?.[1]
+    const q = u.searchParams.get('q') ?? u.searchParams.get('query')
+    const name = place ? decodeURIComponent(place.replace(/\+/g, ' ')) : q
+    return name ? `Google Maps place: ${name}` : ''
+  } catch {
+    return ''
+  }
+}
+
+async function fromLink(text: string) {
+  const urlText = /https?:\/\/[^\s<>"']+/i.exec(text)?.[0]
+  const caption = urlText ? text.replace(urlText, '').trim() : text.trim()
+  const start = urlText ? publicUrl(urlText.replace(/[).,!?]+$/, '')) : null
+  if (!start && !caption) throw new HttpError(400, 'That doesn’t look like a link')
+
+  let page = { url: start?.toString() ?? '', meta: {} as Record<string, string> }
+  if (start) page = await readPage(start).catch((e) => (console.error('read failed', e), page))
+
+  const facts = [
+    page.url && `Link: ${page.url}`,
+    mapsHint(page.url) || (start && mapsHint(start.toString())),
+    ...Object.entries(page.meta).map(([k, v]) => `${k}: ${v}`),
+    caption && `Text shared with the link: ${caption.slice(0, 600)}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  const raw = await quick([
+    {
+      role: 'system',
+      content:
+        'You turn a shared link (Instagram reel/post, Google Maps place, Zomato/Swiggy/District page, blog, tweet…) into one saved spot for a weekend-plans app in India. ' +
+        'Use only the facts given; never invent a place. Reply with JSON only: ' +
+        '{"title": the specific place/venue/event name (short, no city, no emojis; "" if no specific place is named), ' +
+        `"category": one of ${CATS.join(', ')} (cafe = coffee/bakery/dessert/casual café; food = restaurant/street food/bar; place = landmark/museum/neighbourhood/shop; nature = park/lake/trek/beach; activity = event/workshop/game/show), ` +
+        '"location": area and city if known (e.g. "Indiranagar, Bengaluru"), else "", ' +
+        '"note": up to 90 chars on why it was saved (dish, vibe, tip from the caption), else ""}. ' +
+        'If the post lists several places, pick the main one.',
+    },
+    { role: 'user', content: facts || 'No details could be read.' },
+  ])
+  const o = parseJson(clean(raw))
+  const title = str(o.title, 80)
+  if (!title) throw new HttpError(422, 'Couldn’t find a place in that link — add it by hand')
+  return {
+    title,
+    category: CATS.includes(String(o.category)) ? String(o.category) : 'other',
+    location: str(o.location, 120) ?? '',
+    note: str(o.note, 120) ?? '',
+  }
+}
+
 /** Only signed-in users — the gateway alone would also accept the public anon key. */
 async function signedIn(req: Request) {
   const auth = req.headers.get('Authorization') ?? ''
@@ -253,6 +417,7 @@ Deno.serve(async (req) => {
   try {
     if (!(await signedIn(req))) return json({ error: 'Please sign in again' }, 401)
     const body = await req.json()
+    if (body?.action === 'link') return json({ spot: await fromLink(clip(body.text, 2000)) })
     const s = body?.spot ?? {}
     const spot: Spot = { title: clip(s.title, 80), category: clip(s.category, 30), location: clip(s.location, 120), note: clip(s.note, 240) }
     if (!spot.title) return json({ error: 'Missing spot' }, 400)

@@ -126,3 +126,18 @@ export function copyFor(kind: CategoryId) {
       }
   }
 }
+
+// ── shared links ───────────────────────────────────────────────────────────
+
+export interface LinkSpot {
+  title: string
+  category: CategoryId
+  location: string
+  note: string
+}
+
+/** Reads a shared link (reel, Maps place, Zomato page…) into a spot draft. */
+export const spotFromLink = (text: string) =>
+  call<{ spot: LinkSpot }>({ action: 'link', text: text.slice(0, 2000) }).then((r) => r.spot)
+
+export const hasLink = (text: string) => /https?:\/\/\S+/i.test(text)

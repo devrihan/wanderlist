@@ -1,4 +1,5 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
+import { LITE } from '../lib/perf'
 import { CatArt, type ArtName } from './CatArt'
 import { Search, Settings2, SlidersHorizontal, Sun, UserPlus, X } from 'lucide-react'
 import { memo, useMemo, useRef } from 'react'
@@ -412,8 +413,8 @@ function EmptyState({ tab, hasAny, onAdd }: { tab: 'todo' | 'done'; hasAny: bool
             key={e}
             className="absolute top-2"
             style={{ left: `${(i / Math.max(emojis.length - 1, 1)) * 80 + 4}%`, translateX: '-50%' }}
-            animate={{ y: [0, -10, 0] }}
-            transition={{ duration: 2.4, repeat: Infinity, delay: i * 0.25, ease: 'easeInOut' }}
+            animate={LITE ? undefined : { y: [0, -10, 0] }}
+            transition={{ duration: 2.4, repeat: LITE ? 0 : Infinity, delay: i * 0.25, ease: 'easeInOut' }}
           >
             <CatArt name={e} size={38} />
           </motion.span>

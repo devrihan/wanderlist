@@ -46,6 +46,8 @@
   --sheen: rgb(255 255 255 / 0.65);
   --scrim: rgb(28 25 23 / 0.32);
   --sheet-bg: rgb(250 246 241 / 0.82);
+  --glass-solid: rgb(252 249 245 / 0.96);
+  --sheet-solid: #faf6f1;
 
   /* ambient light behind the glass */
   --amb-1: rgb(255 79 139 / 0.2);
@@ -91,6 +93,8 @@
   --sheen: rgb(255 255 255 / 0.07);
   --scrim: rgb(0 0 0 / 0.55);
   --sheet-bg: rgb(20 19 30 / 0.78);
+  --glass-solid: rgb(30 28 42 / 0.96);
+  --sheet-solid: #15141e;
 
   --amb-1: rgb(255 79 139 / 0.24);
   --amb-2: rgb(124 92 255 / 0.3);
@@ -294,4 +298,27 @@ textarea {
   box-shadow:
     inset 0 1px 0.5px rgb(255 255 255 / 0.28),
     0 10px 22px -10px var(--glass-shadow);
+}
+
+/*
+ * Lite mode (Android app): backdrop blur is re-computed every frame anything behind it moves,
+ * which is what made sheets and scrolling stutter on phones. Same glass look — rim, sheen,
+ * shadow — over a near-opaque fill instead.
+ */
+.lite .glass,
+.lite .glass-strong {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--glass-solid);
+}
+.lite .glass-sheet {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--sheet-solid);
+}
+.lite .grain::before {
+  display: none;
+}
+.lite .spin-slow {
+  animation: none;
 }

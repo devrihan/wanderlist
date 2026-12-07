@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion'
+import { LITE } from '../lib/perf'
 import { CatArt, type ArtName } from './CatArt'
 import { useState } from 'react'
 import { signInWithGoogle } from '../lib/auth'
@@ -39,13 +40,13 @@ export function SignInScreen() {
         className="absolute -top-32 -right-24 size-[420px] rounded-full opacity-70 blur-3xl"
         style={{ background: 'radial-gradient(circle, #FF8AB3 0%, #FF4F8B55 45%, transparent 70%)' }}
         animate={{ scale: [1, 1.1, 1] }}
-        transition={{ duration: 9, repeat: Infinity, ease: 'easeInOut' }}
+        transition={{ duration: 9, repeat: LITE ? 0 : Infinity, ease: 'easeInOut' }}
       />
       <motion.div
         className="absolute top-40 -left-32 size-[360px] rounded-full opacity-60 blur-3xl"
         style={{ background: 'radial-gradient(circle, #B794FF 0%, #B794FF44 45%, transparent 70%)' }}
         animate={{ x: [0, 30, 0] }}
-        transition={{ duration: 11, repeat: Infinity, ease: 'easeInOut' }}
+        transition={{ duration: 11, repeat: LITE ? 0 : Infinity, ease: 'easeInOut' }}
       />
 
       <div className="relative h-[46vh]">
@@ -59,7 +60,7 @@ export function SignInScreen() {
             transition={{
               opacity: { delay: 0.1 + f.d * 0.25 },
               scale: { delay: 0.1 + f.d * 0.25, type: 'spring', stiffness: 260, damping: 16 },
-              y: { duration: 3.2 + i * 0.3, repeat: Infinity, ease: 'easeInOut', delay: f.d },
+              y: { duration: 3.2 + i * 0.3, repeat: LITE ? 0 : Infinity, ease: 'easeInOut', delay: f.d },
             }}
           >
             <CatArt name={f.e} size={38} />

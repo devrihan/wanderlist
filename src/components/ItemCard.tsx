@@ -1,4 +1,5 @@
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion'
+import { LITE } from '../lib/perf'
 import { CatArt } from './CatArt'
 import { Check, MapPin, Trash2 } from 'lucide-react'
 import { forwardRef, memo, useEffect, useRef } from 'react'
@@ -48,10 +49,10 @@ export const ItemCard = memo(forwardRef<HTMLLIElement, Props>(function ItemCard(
   return (
     <motion.li
       ref={ref}
-      layout="position"
-      initial={{ opacity: 0, y: 16, scale: 0.98 }}
+      layout={LITE ? false : 'position'}
+      initial={LITE ? false : { opacity: 0, y: 16, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.2 } }}
+      exit={{ opacity: 0, transition: { duration: LITE ? 0.12 : 0.2 } }}
       transition={{ type: 'spring', stiffness: 380, damping: 32, delay: Math.min(index * 0.035, 0.3) }}
       className="relative list-none"
     >

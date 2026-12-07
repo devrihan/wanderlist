@@ -23,6 +23,7 @@ import { ensurePermission, isNative, permissionState, sendTest } from './lib/not
 import { thud } from './lib/haptics'
 import { usePrivacy } from './lib/privacy'
 import { useTheme } from './lib/theme'
+import { useSharedText } from './lib/share'
 import { useStore } from './lib/store'
 import type { Item, Profile } from './lib/types'
 
@@ -131,11 +132,24 @@ function Main({ user }: { user: User }) {
     sRef.current.setSettings((x) => ({ ...x })) // reschedule with the new permission
   }, [refreshPermission])
 
+  const [shared, setShared] = useState<{ text: string; key: number } | null>(null)
   const openAdd = useCallback(() => {
+    setShared(null)
     setEditing(null)
     setSheet('item')
   }, [])
+  // "Share → Wanderlist" from Instagram, Maps, Zomato…: open a new plan and fill it from the link.
+  useSharedText(
+    useCallback((text: string) => {
+      setPin(null)
+      setTab('list')
+      setEditing(null)
+      setShared({ text, key: Date.now() })
+      setSheet('item')
+    }, []),
+  )
   const openEdit = useCallback((item: Item) => {
+    setShared(null)
     setEditing(item)
     setSheet('item')
   }, [])
@@ -328,6 +342,7 @@ function Main({ user }: { user: User }) {
       <ItemSheet
         open={sheet === 'item'}
         editing={editing}
+        shared={shared}
         onClose={() => setSheet(null)}
         onSave={(data) => {
           if (editing) {

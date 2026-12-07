@@ -1,8 +1,9 @@
 import { motion } from 'framer-motion'
 import { CatArt } from './CatArt'
-import { Check, MapPin, RotateCcw, StickyNote, Trash2 } from 'lucide-react'
+import { Check, Link2, Loader2, MapPin, RotateCcw, StickyNote, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { tap } from '../lib/haptics'
+import { hasLink, spotFromLink } from '../lib/ai'
+import { success, tap } from '../lib/haptics'
 import { CATEGORIES, type CategoryId, type Item } from '../lib/types'
 import { Sheet } from './Sheet'
 
@@ -13,27 +14,72 @@ interface Props {
   onSave: (data: { title: string; category: CategoryId; note?: string; location?: string }) => void
   onDelete: (id: string) => void
   onToggleDone: (id: string) => void
+  /** Text shared from another app; `key` changes for each new share. */
+  shared?: { text: string; key: number } | null
 }
 
-export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDone }: Props) {
+type LinkState = { status: 'idle' } | { status: 'loading' } | { status: 'done' } | { status: 'error'; message: string }
+
+export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDone, shared }: Props) {
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState<CategoryId>('place')
   const [location, setLocation] = useState('')
   const [note, setNote] = useState('')
   const [shake, setShake] = useState(0)
+  const [link, setLink] = useState('')
+  const [linkState, setLinkState] = useState<LinkState>({ status: 'idle' })
   const titleRef = useRef<HTMLInputElement>(null)
+  const req = useRef(0)
 
+  // Reads the link with the assistant and fills in the form; the user still checks and saves.
+  const importLink = (text: string) => {
+    const id = ++req.current
+    setLinkState({ status: 'loading' })
+    spotFromLink(text)
+      .then((spot) => {
+        if (id !== req.current) return
+        setTitle(spot.title)
+        setCategory(spot.category)
+        setLocation(spot.location)
+        setNote(spot.note)
+        setLinkState({ status: 'done' })
+        success()
+      })
+      .catch((e: Error) => {
+        if (id === req.current) setLinkState({ status: 'error', message: e.message })
+      })
+  }
+
+  const sharedKey = shared?.key
   useEffect(() => {
     if (!open) return
+    req.current++
     setTitle(editing?.title ?? '')
     setCategory(editing?.category ?? 'place')
     setLocation(editing?.location ?? '')
     setNote(editing?.note ?? '')
-    if (!editing) {
-      const t = setTimeout(() => titleRef.current?.focus(), 380)
-      return () => clearTimeout(t)
+    setLinkState({ status: 'idle' })
+    setLink('')
+    if (editing) return
+    if (shared?.text) {
+      setLink(shared.text)
+      importLink(shared.text)
+      return
     }
-  }, [open, editing])
+    const t = setTimeout(() => titleRef.current?.focus(), 380)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editing, sharedKey])
+
+  const onLinkInput = (value: string) => {
+    setLink(value)
+    if (hasLink(value) && !hasLink(link)) importLink(value)
+    if (!value) {
+      req.current++
+      setLinkState({ status: 'idle' })
+    }
+  }
+  const busy = linkState.status === 'loading'
 
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault()
@@ -69,13 +115,56 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
       }
     >
       <form onSubmit={submit} className="flex flex-col gap-5 pt-2 pb-2">
+        {!editing && (
+          <div>
+            <div className="glass relative flex items-center rounded-2xl">
+              {busy ? (
+                <Loader2 className="pointer-events-none absolute left-4 size-[18px] animate-spin text-accent" />
+              ) : (
+                <Link2 className="pointer-events-none absolute left-4 size-[18px] text-accent" />
+              )}
+              <input
+                value={link}
+                onChange={(e) => onLinkInput(e.target.value)}
+                placeholder="Paste a reel, Maps or Zomato link"
+                inputMode="url"
+                className="h-[52px] w-full bg-transparent pr-11 pl-11 text-[14.5px] font-medium outline-none placeholder:text-ink-3"
+              />
+              {link && (
+                <button
+                  type="button"
+                  aria-label="Clear link"
+                  onClick={() => onLinkInput('')}
+                  className="absolute right-1.5 grid size-10 place-items-center text-ink-3"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
+            <p
+              className={`mt-1.5 px-1 text-[12.5px] ${linkState.status === 'error' ? 'text-red-600' : 'text-ink-3'}`}
+              aria-live="polite"
+            >
+              {linkState.status === 'loading'
+                ? 'Reading the link…'
+                : linkState.status === 'done'
+                  ? 'Filled in from the link — check it and add.'
+                  : linkState.status === 'error'
+                    ? linkState.message
+                    : 'Or share a link to Wanderlist from any app.'}
+            </p>
+          </div>
+        )}
+
         <motion.div
+          className={busy ? 'animate-pulse' : ''}
           key={shake}
           animate={shake ? { x: [0, -10, 10, -6, 6, 0] } : {}}
           transition={{ duration: 0.4 }}
         >
           <input
             ref={titleRef}
+            disabled={busy}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Where do you want to go?"
@@ -151,8 +240,9 @@ export function ItemSheet({ open, editing, onClose, onSave, onDelete, onToggleDo
 
         <motion.button
           type="submit"
+          disabled={busy}
           whileTap={{ scale: 0.97 }}
-          className="mt-1 flex h-14 items-center justify-center gap-2 rounded-2xl bg-ink text-[16px] font-bold text-paper shadow-lg shadow-ink/20"
+          className="mt-1 flex h-14 items-center justify-center gap-2 rounded-2xl bg-ink text-[16px] font-bold text-paper shadow-lg shadow-ink/20 disabled:opacity-50"
         >
           <Check className="size-5" strokeWidth={2.6} />
           {editing ? 'Save changes' : 'Add to list'}

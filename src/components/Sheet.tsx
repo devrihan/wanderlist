@@ -1,7 +1,10 @@
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'framer-motion'
+import { LITE } from '../lib/perf'
 import type { ReactNode } from 'react'
 
 export const spring = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const
+/** Short, decisive slide: fewer frames to drop than a settling spring. */
+const slide = LITE ? ({ type: 'tween', duration: 0.26, ease: [0.32, 0.72, 0, 1] } as const) : spring
 
 interface Props {
   open: boolean
@@ -27,7 +30,7 @@ export function Sheet({ open, onClose, children, title }: Props) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
+            transition={{ duration: LITE ? 0.2 : 0.25 }}
             onClick={onClose}
           />
           <motion.div
@@ -37,7 +40,7 @@ export function Sheet({ open, onClose, children, title }: Props) {
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={spring}
+            transition={slide}
             drag="y"
             dragControls={controls}
             dragListener={false}

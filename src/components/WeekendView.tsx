@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
+import { LITE } from '../lib/perf'
 import { CatArt } from './CatArt'
 import { Bell, BellOff, Check, ChevronRight, Dices, Navigation, RefreshCw, Sparkles } from 'lucide-react'
 import { mapsUrl } from '../lib/ai'
@@ -68,12 +69,12 @@ export const WeekendView = memo(function WeekendView(p: Props) {
         >
           <motion.div
             className="absolute -top-14 -right-10 size-44 rounded-full bg-white/20 blur-[2px]"
-            animate={{ scale: [1, 1.08, 1], rotate: [0, 20, 0] }}
+            animate={LITE ? undefined : { scale: [1, 1.08, 1], rotate: [0, 20, 0] }}
             transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
           />
           <motion.div
             className="absolute -bottom-16 -left-8 size-40 rounded-full bg-[#FFD27A]/40 blur-xl"
-            animate={{ x: [0, 20, 0] }}
+            animate={LITE ? undefined : { x: [0, 20, 0] }}
             transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }}
           />
           <div className="relative">
