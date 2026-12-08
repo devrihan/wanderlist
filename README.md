@@ -1,8 +1,8 @@
-# Wanderlist 🗺️
+# Wanderlist 
 
 A tiny, good-looking todo list for places you want to go — cafés, food spots, outdoors, activities.
 Every week (Friday 6 PM by default) you get a notification with 1–3 picks from your list:
-*"Weekend is coming ✨ How about Blue Tokai, a sunrise trek & pottery?"*
+*"Weekend is coming  How about Blue Tokai, a sunrise trek & pottery?"*
 
 ## Features
 - Add spots with a category, location and notes
