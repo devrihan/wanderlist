@@ -9,18 +9,21 @@ Every week (Friday 6 PM by default) you get a notification with 1–3 picks from
 - Swipe right → "Been there", swipe left → delete (with undo)
 - **This weekend** tab: your picks, shuffle them, or swap a single one; tap Directions to open Maps
 - Weekly nudge: pick the day, time and number of ideas; preview + test notification
-- Smooth Framer Motion animations, haptics, works offline, data stays on your phone
+- Native Kotlin/Compose app: smooth spring animations, haptics, works offline with a local cache
 
 ## Install
 Grab `Wanderlist.apk` from the [latest release](../../releases/latest) and open it on your Android phone
 (allow "Install unknown apps" for your browser/files app when asked).
 
 ## Develop
+Native Android app in Kotlin + Jetpack Compose, in `android/`. Open that folder in Android Studio, or:
 ```bash
-npm install
-npm run dev            # web preview
-npm run build && npx cap sync android   # then open android/ in Android Studio
+cd android
+./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest      # renders screenshots of the main screens to app/build/shots
 ```
+Config comes from env vars `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_GOOGLE_WEB_CLIENT_ID`,
+or from `.env.local` in the repo root.
 
 ## Releasing
 Push a tag and GitHub Actions builds a signed APK and attaches it to a release:
@@ -29,4 +32,4 @@ git tag v1.0.1 && git push origin v1.0.1
 ```
 Signing uses repo secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
-Stack: React 19 · Vite · Tailwind CSS 4 · Framer Motion · Capacitor 8 (Local Notifications, Preferences, Haptics).
+Stack: Kotlin 2.2 · Jetpack Compose · supabase-kt (auth, Postgres, realtime) · Credential Manager (Google sign-in) · osmdroid (OpenStreetMap) · Coil · AlarmManager notifications.
