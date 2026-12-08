@@ -8,6 +8,7 @@ Every week (Friday 6 PM by default) you get a notification with 1–3 picks from
 - Add spots with a category, location and notes
 - Swipe right → "Been there", swipe left → delete (with undo)
 - **This weekend** tab: your picks, shuffle them, or swap a single one; tap Directions to open Maps
+- **Plan a trip**: pick where from and to, dates, people and an optional budget; get a day-by-day plan with meals, cafés, sights, stays, costs and distances, then raise or lower the budget and re-plan
 - Weekly nudge: pick the day, time and number of ideas; preview + test notification
 - Native Kotlin/Compose app: smooth spring animations, haptics, works offline with a local cache
 

@@ -89,6 +89,52 @@ data class DayPlan(
     val tips: List<String> = emptyList(),
 )
 
+@Serializable
+data class TripRequest(
+    val to: String,
+    val from: String? = null,
+    /** One label per day, e.g. "Sat 13 Dec". */
+    val dates: List<String>,
+    val people: Int,
+    /** Total ₹ for the whole group; null asks for an estimate. */
+    val budget: Int? = null,
+    val style: String? = null,
+)
+
+@Serializable
+data class TripStop(
+    val time: String = "",
+    val name: String = "",
+    /** travel, local, stay, food, cafe, sight, activity or shopping. */
+    val kind: String = "sight",
+    val area: String = "",
+    /** ₹ for the whole group. */
+    val cost: Int = 0,
+    /** Road km from the previous stop. */
+    val km: Double = 0.0,
+    val go: String? = null,
+    val stay: String? = null,
+    val note: String = "",
+)
+
+@Serializable
+data class TripDay(val date: String = "", val theme: String = "", val stops: List<TripStop> = emptyList())
+
+@Serializable
+data class TripPlan(
+    val title: String = "",
+    val summary: String = "",
+    val people: Int = 1,
+    val budget: Int? = null,
+    val estimate: Int? = null,
+    val spent: Int = 0,
+    /** ₹ by bucket: travel, stay, food, fun. */
+    val split: Map<String, Int> = emptyMap(),
+    val km: Int = 0,
+    val days: List<TripDay> = emptyList(),
+    val tips: List<String> = emptyList(),
+)
+
 /** The `spot-ai` edge function: spot guides, chat, reading shared links, day plans. */
 object Ai {
     private val http = HttpClient(OkHttp) {
@@ -174,5 +220,11 @@ object Ai {
         val body = JsonCodec.encodeToJsonElement(req).jsonObject
         val r = call(JsonObject(mapOf("action" to kotlinx.serialization.json.JsonPrimitive("plan")) + body))
         return r["plan"].decode()
+    }
+
+    suspend fun planTrip(req: TripRequest): TripPlan {
+        val body = JsonCodec.encodeToJsonElement(req).jsonObject
+        val r = call(JsonObject(mapOf("action" to kotlinx.serialization.json.JsonPrimitive("trip")) + body))
+        return r["trip"].decode()
     }
 }

@@ -2,6 +2,9 @@ package com.devrihan.wanderlist
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -82,5 +85,36 @@ class Screens {
     @Test fun spot_sheet() = shot("spot_sheet") {
         list()
         SpotSheet(items[0], null, {}, {}, {}, { _, _ -> }, 2.4)
+    }
+
+    @Test fun trip_form() = shot("trip_form") {
+        TripSheet(true, now, {}, {})
+    }
+
+    private val trip = TripPlan(
+        title = "Royal Mysuru in two days", summary = "Palaces, filter coffee and a sunset on Chamundi Hills.",
+        people = 2, budget = 5000, spent = 4720, km = 312,
+        split = mapOf("travel" to 1400, "stay" to 1800, "food" to 1120, "fun" to 400),
+        days = listOf(
+            TripDay("Sat 13 Dec", "Palaces & coffee", listOf(
+                TripStop("6:30 AM", "KSRTC Airavat to Mysuru", "travel", "Majestic → Mysuru", 700, 145.0, "3 h bus", null, "Book the 6:30 AM non-stop on the KSRTC app."),
+                TripStop("10:00 AM", "Hotel RRR", "food", "Gandhi Square", 360, 1.2, "5 min auto", "1 h", "Ghee masala dosa and filter coffee."),
+                TripStop("11:30 AM", "Mysore Palace", "sight", "Sayyaji Rao Rd", 240, 0.6, "walk 8 min", "2 h", "Go back at 7 PM on Sunday for the lights."),
+                TripStop("4:00 PM", "Depth n Green", "cafe", "Jayalakshmipuram", 300, 4.0, "15 min auto", "1 h", ""),
+                TripStop("9:30 PM", "Hotel Pai Vista", "stay", "Near bus stand", 1800, 3.5, "auto", null, "Book a double room ahead."),
+            )),
+        ),
+        tips = listOf("Carry cash for autos.", "Palace is shut to cameras inside."),
+    )
+    private val tripReq = TripRequest("Mysuru", "Bengaluru", listOf("Sat 13 Dec", "Sun 14 Dec"), 2, 5000)
+
+    @Config(qualifiers = "w400dp-h1900dp-xxhdpi")
+    @Test fun trip_plan() = shot("trip_plan") {
+        Column(Modifier.padding(20.dp)) { TripView(trip, tripReq, false, null, {}, {}, {}) }
+    }
+
+    @Config(qualifiers = "w400dp-h1900dp-xxhdpi")
+    @Test fun trip_plan_dark() = shot("trip_plan_dark", dark = true) {
+        Column(Modifier.padding(20.dp)) { TripView(trip.copy(budget = null, estimate = 5200), tripReq, false, null, {}, {}, {}) }
     }
 }

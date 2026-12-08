@@ -164,6 +164,7 @@ fun WeekendScreen(
     profiles: Map<String, Profile>,
     onPlan: (List<String>) -> Unit,
     state: ScrollState,
+    onTrip: () -> Unit = {},
 ) {
     val c = Wl.c
     var spin by remember { mutableIntStateOf(0) }
@@ -310,6 +311,32 @@ fun WeekendScreen(
                 Modifier.fillMaxWidth().padding(top = 12.dp).padding(horizontal = 8.dp),
                 color = c.ink3,
             )
+        }
+
+        // trip planner
+        Row(
+            Modifier
+                .padding(top = 20.dp)
+                .appear(delayMs = 150, dy = 10.dp)
+                .press(scale = 0.98f) {
+                    Haptics.tap()
+                    onTrip()
+                }
+                .fillMaxWidth()
+                .card(RoundedCornerShape(22.dp))
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                Modifier.size(44.dp).background(c.accent.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Lucide.Route, c.accent, size = 20.dp) }
+            Column(Modifier.weight(1f)) {
+                T("Plan a trip", sans(15f, W.Bold))
+                T("Pick a place, dates and budget — get a day-by-day plan", sans(13f), color = c.ink2)
+            }
+            Icon(Lucide.ChevronRight, c.ink3, size = 20.dp)
         }
 
         // reminder

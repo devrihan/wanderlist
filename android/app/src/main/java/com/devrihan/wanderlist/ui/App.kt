@@ -86,6 +86,7 @@ import com.devrihan.wanderlist.ui.sheets.FilterSheet
 import com.devrihan.wanderlist.ui.sheets.ItemSheet
 import com.devrihan.wanderlist.ui.sheets.ListSheet
 import com.devrihan.wanderlist.ui.sheets.PlanSheet
+import com.devrihan.wanderlist.ui.sheets.TripSheet
 import com.devrihan.wanderlist.ui.sheets.SettingsSheet
 import com.devrihan.wanderlist.ui.sheets.SpotSheet
 import com.devrihan.wanderlist.ui.theme.W
@@ -162,7 +163,7 @@ fun Splash() {
     }
 }
 
-private enum class SheetId { item, spot, settings, filters, buddies, plan, list }
+private enum class SheetId { item, spot, settings, filters, buddies, plan, list, trip }
 private enum class PinState { set, setOn, unlock }
 
 @Composable
@@ -463,6 +464,7 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
                             onOpen = openSpot, onAdd = openAdd, onSettings = { sheet = SheetId.settings },
                             onEnableNotifications = requestPermission, me = me.id, profiles = profiles, onPlan = openPlan,
                             state = weekendScroll,
+                            onTrip = { sheet = SheetId.trip },
                         )
                     }
                 }
@@ -536,6 +538,16 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
             now = real.now,
             onClose = { sheet = null },
             onOpen = openSpot,
+        )
+
+        TripSheet(
+            open = sheet == SheetId.trip,
+            now = real.now,
+            onClose = { sheet = null },
+            onSave = { d ->
+                s.add(d)
+                say("Saved “${d.title}” to your list")
+            },
         )
 
         val el = editingList
