@@ -96,8 +96,12 @@ data class TripRequest(
     /** One label per day, e.g. "Sat 13 Dec". */
     val dates: List<String>,
     val people: Int,
-    /** Total ₹ for the whole group; null asks for an estimate. */
+    /** Total ₹ for the whole group, travel and hotel included; null asks for an estimate. */
     val budget: Int? = null,
+    /** What getting there and back costs, ₹ for the group; not planned. */
+    val travel: Int? = null,
+    /** What the stay costs, ₹ for the group; not planned. */
+    val hotel: Int? = null,
     val style: String? = null,
 )
 
@@ -105,9 +109,9 @@ data class TripRequest(
 data class TripStop(
     val time: String = "",
     val name: String = "",
-    /** travel, local, stay, food, cafe, sight, activity or shopping. */
+    /** food, cafe, sight, activity, shopping or local. */
     val kind: String = "sight",
-    val area: String = "",
+    val address: String = "",
     /** ₹ for the whole group. */
     val cost: Int = 0,
     /** Road km from the previous stop. */
@@ -115,6 +119,9 @@ data class TripStop(
     val go: String? = null,
     val stay: String? = null,
     val note: String = "",
+    /** Set when the place was found on the map near the destination. */
+    val lat: Double? = null,
+    val lng: Double? = null,
 )
 
 @Serializable
@@ -126,9 +133,17 @@ data class TripPlan(
     val summary: String = "",
     val people: Int = 1,
     val budget: Int? = null,
+    val travel: Int = 0,
+    val hotel: Int = 0,
+    /** Kept aside for emergencies (tight budgets only). */
+    val buffer: Int = 0,
+    /** What the plan itself may spend: budget − travel − hotel − buffer. */
+    val planBudget: Int? = null,
+    /** Whole-trip estimate when no budget was given. */
     val estimate: Int? = null,
+    /** What the planned stops cost. */
     val spent: Int = 0,
-    /** ₹ by bucket: travel, stay, food, fun. */
+    /** ₹ by bucket: food, fun, local. */
     val split: Map<String, Int> = emptyMap(),
     val km: Int = 0,
     val days: List<TripDay> = emptyList(),

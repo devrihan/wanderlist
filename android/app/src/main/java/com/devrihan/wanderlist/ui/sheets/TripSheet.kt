@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.devrihan.wanderlist.data.Ai
 import com.devrihan.wanderlist.data.AiException
 import com.devrihan.wanderlist.data.CategoryId
+import com.devrihan.wanderlist.data.SavedTrip
 import com.devrihan.wanderlist.data.TripDay
 import com.devrihan.wanderlist.data.TripPlan
 import com.devrihan.wanderlist.data.TripRequest
@@ -107,10 +108,9 @@ private val VIBES = listOf("Food", "Cafés", "Culture", "Nature", "Shopping", "R
 private class Bucket(val key: String, val label: String, val color: Color)
 
 private val BUCKETS = listOf(
-    Bucket("travel", "Travel", Color(0xFF5B8DEF)),
-    Bucket("stay", "Stay", Color(0xFFB794FF)),
-    Bucket("food", "Food", Color(0xFFFF8A4C)),
-    Bucket("fun", "Things to do", Color(0xFF2FB67C)),
+    Bucket("food", "Food & cafés", Color(0xFFFF8A4C)),
+    Bucket("fun", "Places & activities", Color(0xFF2FB67C)),
+    Bucket("local", "Local cabs & autos", Color(0xFFF2B33D)),
 )
 
 private val inr = NumberFormat.getIntegerInstance(Locale("en", "IN"))
@@ -137,11 +137,26 @@ private fun catOfKind(kind: String): CategoryId? = when (kind) {
 
 private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
-/** Where the request was made, so a re-plan can reuse it with another budget. */
-private var lastTrip: Pair<TripRequest, TripPlan>? = null
+/** "Name, full address" finds the exact place on Google Maps; the city is added when the address lacks it. */
+private fun placeQuery(s: TripStop, req: TripRequest): String {
+    val addr = s.address.takeIf { it.isNotEmpty() } ?: req.to
+    val city = if (addr.contains(req.to, ignoreCase = true)) "" else ", ${req.to}"
+    return "${s.name}, $addr$city"
+}
 
 @Composable
-fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft) -> Unit) {
+fun TripSheet(
+    open: Boolean,
+    now: Long,
+    /** The saved plan to show, or null for a new trip. */
+    trip: SavedTrip?,
+    /** Changes every time the sheet is opened, so it loads [trip] (or starts fresh). */
+    openKey: Int,
+    onClose: () -> Unit,
+    onSave: (ItemDraft) -> Unit,
+    onKeep: (SavedTrip) -> Unit,
+    onDelete: (SavedTrip) -> Unit,
+) {
     val c = Wl.c
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -153,46 +168,105 @@ fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft)
     var end by remember { mutableStateOf<Long?>(addDays(firstSat, 1)) }
     var people by remember { mutableIntStateOf(2) }
     var budgetText by remember { mutableStateOf("") }
+    var travelText by remember { mutableStateOf("") }
+    var hotelText by remember { mutableStateOf("") }
     var vibes by remember { mutableStateOf(emptySet<String>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var hint by remember { mutableStateOf<String?>(null) }
-    var req by remember { mutableStateOf(lastTrip?.first) }
-    var plan by remember { mutableStateOf(lastTrip?.second) }
+    var req by remember { mutableStateOf<TripRequest?>(null) }
+    var plan by remember { mutableStateOf<TripPlan?>(null) }
+    var planStart by remember { mutableLongStateOf(firstSat) }
+    // the saved copy this plan belongs to, if any
+    var savedId by remember { mutableStateOf<String?>(null) }
+    var savedAt by remember { mutableLongStateOf(0L) }
+    var name by remember { mutableStateOf("") }
+    // bumps on every open, so a plan still loading for an older open is dropped
+    var gen by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(open) { if (open) error = null }
+    LaunchedEffect(openKey) {
+        if (openKey == 0) return@LaunchedEffect
+        gen++
+        busy = false
+        error = null
+        hint = null
+        val t = trip
+        savedId = t?.id
+        savedAt = t?.savedAt ?: 0L
+        name = t?.name ?: ""
+        req = t?.req
+        plan = t?.plan
+        planStart = t?.start ?: firstSat
+        from = t?.req?.from ?: ""
+        to = t?.req?.to ?: ""
+        start = t?.start ?: firstSat
+        end = t?.let { addDays(it.start, (it.req.dates.size - 1).coerceAtLeast(0)) } ?: addDays(firstSat, 1)
+        people = t?.req?.people ?: 2
+        budgetText = t?.req?.budget?.toString() ?: ""
+        travelText = t?.req?.travel?.toString() ?: ""
+        hotelText = t?.req?.hotel?.toString() ?: ""
+        vibes = t?.req?.style?.split(", ")?.filter { it in VIBES }?.toSet() ?: emptySet()
+    }
 
     val budget = budgetText.toIntOrNull()?.takeIf { it > 0 }
+    val travel = travelText.toIntOrNull()?.takeIf { it > 0 }
+    val hotel = hotelText.toIntOrNull()?.takeIf { it > 0 }
+    val left = budget?.let { it - (travel ?: 0) - (hotel ?: 0) }
     val days = start?.let { s -> List(dayDiff(s, end ?: s) + 1) { addDays(s, it) } } ?: emptyList()
 
-    fun run(r: TripRequest) {
+    fun saved(r: TripRequest, p: TripPlan, first: Long) = SavedTrip(
+        id = savedId ?: java.util.UUID.randomUUID().toString(),
+        name = name.trim().ifEmpty { "${r.to} plan" },
+        start = first,
+        req = r,
+        plan = p,
+        savedAt = savedAt.takeIf { it > 0 } ?: System.currentTimeMillis(),
+    )
+
+    fun keep(r: TripRequest, p: TripPlan) {
+        Haptics.success()
+        val t = saved(r, p, planStart)
+        savedId = t.id
+        savedAt = t.savedAt
+        name = t.name
+        onKeep(t)
+    }
+
+    fun run(r: TripRequest, first: Long) {
         if (busy) return
         Haptics.tap()
         busy = true
         error = null
+        val g = gen
         scope.launch {
             try {
                 val p = Ai.planTrip(r)
-                lastTrip = r to p
+                if (g != gen) return@launch
                 req = r
                 plan = p
+                planStart = first
+                budgetText = r.budget?.toString() ?: ""
+                // A saved plan stays saved: re-planning updates it.
+                if (savedId != null) onKeep(saved(r, p, first))
                 Haptics.success()
             } catch (e: AiException) {
-                error = e.message
+                if (g == gen) error = e.message
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = "Couldn’t reach the assistant"
+                if (g == gen) error = "Couldn’t reach the assistant"
             } finally {
-                busy = false
+                if (g == gen) busy = false
             }
         }
     }
 
     fun make() {
+        val s = start
         when {
             to.isBlank() -> error = "Where are you going?"
-            days.isEmpty() -> error = "Pick your dates"
+            s == null || days.isEmpty() -> error = "Pick your dates"
+            left != null && left <= 0 -> error = "Travel and hotel use up the whole budget"
             else -> run(
                 TripRequest(
                     to = to.trim(),
@@ -200,8 +274,11 @@ fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft)
                     dates = days.map { fmt("EEE d MMM", it) },
                     people = people,
                     budget = budget,
+                    travel = travel,
+                    hotel = hotel,
                     style = vibes.joinToString(", ").ifEmpty { null },
                 ),
+                s,
             )
         }
     }
@@ -211,7 +288,14 @@ fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft)
         onClose = onClose,
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                SheetTitle(if (plan != null) "Your " else "Plan a ", "trip")
+                SheetTitle(
+                    when {
+                        plan != null -> "Your "
+                        savedId != null -> "Edit "
+                        else -> "Plan a "
+                    },
+                    "trip",
+                )
                 if (plan != null) {
                     Row(
                         Modifier.tapArea {
@@ -222,8 +306,8 @@ fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft)
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Lucide.ArrowLeft, c.accentInk, size = 16.dp)
-                        T("Change", sans(13f, W.Bold), color = c.accentInk)
+                        Icon(Lucide.Pencil, c.accentInk, size = 15.dp)
+                        T("Edit trip", sans(13f, W.Bold), color = c.accentInk)
                     }
                 }
             }
@@ -242,28 +326,72 @@ fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft)
             val r = req
             if (p != null && r != null) {
                 Column(Modifier.padding(top = 8.dp, bottom = 12.dp)) {
+                    if (savedId != null) {
+                        Field(
+                            name,
+                            { v ->
+                                name = v
+                                if (v.isNotBlank()) onKeep(saved(r, p, planStart).copy(name = v.trim()))
+                            },
+                            "Plan name",
+                            Modifier.padding(bottom = 12.dp),
+                            textStyle = sans(16f, W.Bold),
+                            leading = { Icon(Lucide.Pencil, c.ink3, size = 16.dp) },
+                            maxLength = 40,
+                        )
+                    }
                     TripView(
                         plan = p,
                         req = r,
                         busy = busy,
                         error = error,
-                        onReplan = { amount -> run(r.copy(budget = amount)) },
+                        onReplan = { amount -> run(r.copy(budget = amount), planStart) },
                         onSave = onSave,
                         open = { openUrl(context, it) },
                     )
-                    Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val r16 = RoundedCornerShape(16.dp)
+                    val r16 = RoundedCornerShape(16.dp)
+                    if (savedId == null) {
+                        Btn(
+                            Modifier
+                                .padding(top = 16.dp)
+                                .fillMaxWidth()
+                                .press(enabled = !busy) { keep(r, p) }
+                                .gel(r16)
+                                .height(52.dp),
+                        ) {
+                            Icon(Lucide.FolderPlus, Color.White, size = 18.dp)
+                            T("Save plan", sans(15f, W.Bold), color = Color.White)
+                        }
+                    }
+                    Row(Modifier.padding(top = if (savedId == null) 8.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Btn(Modifier.weight(1f).press { shareTrip(context, p, r) }.inkFill(r16)) {
                             Icon(Lucide.Share2, c.paper, size = 16.dp)
-                            T("Share plan", sans(14f, W.Bold), color = c.paper)
+                            T("Share", sans(14f, W.Bold), color = c.paper)
                         }
-                        Btn(Modifier.weight(1f).press(enabled = !busy) { run(r) }.background(c.accent.copy(alpha = 0.10f), r16)) {
+                        Btn(Modifier.weight(1f).press(enabled = !busy) { run(r, planStart) }.background(c.accent.copy(alpha = 0.10f), r16)) {
                             if (busy) Spinner(c.accentInk, size = 16.dp) else Icon(Lucide.Sparkles, c.accentInk, size = 16.dp)
                             T("Another plan", sans(14f, W.Bold), color = c.accentInk)
                         }
                     }
+                    if (savedId != null) {
+                        Row(
+                            Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = 14.dp)
+                                .tapArea {
+                                    Haptics.tap()
+                                    onDelete(saved(r, p, planStart))
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Lucide.Trash2, c.red600, size = 14.dp)
+                            T("Delete plan", sans(13f, W.Bold), color = c.red600)
+                        }
+                    }
                     T(
-                        "AI plan · prices and timings are estimates, check before you go",
+                        if (savedId != null) "Saved · re-planning updates this plan · prices and timings are estimates"
+                        else "AI plan · prices and timings are estimates, check before you go",
                         sans(11.5f).copy(textAlign = TextAlign.Center),
                         Modifier.fillMaxWidth().padding(top = 8.dp),
                         color = c.ink3,
@@ -334,12 +462,32 @@ fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft)
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         maxLength = 8,
                     )
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((label, value, set) in listOf(
+                            Triple("Travel", travelText) { v: String -> travelText = v },
+                            Triple("Hotel", hotelText) { v: String -> hotelText = v },
+                        )) {
+                            Field(
+                                value,
+                                { v -> set(v.filter { it.isDigit() }.trimStart('0')); error = null },
+                                "$label ₹",
+                                Modifier.weight(1f),
+                                leading = { Icon(if (label == "Hotel") Lucide.Bed else Lucide.TrainFront, c.ink3, size = 18.dp) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                maxLength = 7,
+                            )
+                        }
+                    }
                     T(
-                        if (budget != null) "${rupees(budget)} for $people → about ${rupees(budget / people)} per person, all in"
-                        else "Leave it empty and we’ll estimate one — you can raise or lower it after",
+                        when {
+                            left != null && left <= 0 -> "Travel and hotel use up the whole budget"
+                            budget != null && left != null && left != budget -> "${rupees(left)} left for food, cafés and places after travel & hotel — about ${rupees(left / people / days.size.coerceAtLeast(1))} per person a day"
+                            budget != null -> "${rupees(budget)} for $people → about ${rupees(budget / people)} per person. Add travel and hotel costs above and we’ll plan with what’s left"
+                            else -> "Leave the budget empty and we’ll estimate one — you can raise or lower it after. Travel & hotel aren’t planned, just added in"
+                        },
                         sans(12.5f),
                         Modifier.padding(top = 6.dp, start = 4.dp),
-                        color = c.ink3,
+                        color = if (left != null && left <= 0) c.red600 else c.ink3,
                     )
 
                     Label("Into · optional", Modifier.padding(top = 20.dp))
@@ -381,6 +529,7 @@ fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft)
                         T(
                             when {
                                 busy -> "Planning your trip…"
+                                savedId != null -> "Re-plan “${name.ifBlank { "${to.trim()} plan" }}”"
                                 to.isBlank() -> "Plan my trip"
                                 else -> "Plan ${days.size.takeIf { it > 1 }?.let { "$it days in " } ?: "my day in "}${to.trim()}"
                             },
@@ -403,15 +552,16 @@ fun TripSheet(open: Boolean, now: Long, onClose: () -> Unit, onSave: (ItemDraft)
 
 private fun shareTrip(context: android.content.Context, p: TripPlan, r: TripRequest) {
     Haptics.tap()
-    val total = p.budget ?: p.estimate ?: p.spent
+    val total = p.travel + p.hotel + p.buffer + p.spent
     val text = buildString {
         appendLine(p.title)
         if (p.summary.isNotEmpty()) appendLine(p.summary)
-        appendLine("${r.from?.let { "$it → " } ?: ""}${r.to} · ${p.people} ${if (p.people == 1) "person" else "people"} · ${rupees(p.spent)} of ${rupees(total)}")
+        appendLine("${r.from?.let { "$it → " } ?: ""}${r.to} · ${p.people} ${if (p.people == 1) "person" else "people"} · ${rupees(total)}${p.budget?.let { " of ${rupees(it)}" } ?: ""}")
+        if (p.travel > 0 || p.hotel > 0) appendLine("Travel ${rupees(p.travel)} · Hotel ${rupees(p.hotel)} · Plan ${rupees(p.spent)}${if (p.buffer > 0) " · Buffer ${rupees(p.buffer)}" else ""}")
         p.days.forEachIndexed { n, d ->
             appendLine()
             appendLine("Day ${n + 1} · ${d.date}${if (d.theme.isNotEmpty()) " — ${d.theme}" else ""}")
-            for (s in d.stops) appendLine("${s.time}  ${s.name}${if (s.cost > 0) " (${rupees(s.cost)})" else ""}")
+            for (s in d.stops) appendLine("${s.time}  ${s.name}${if (s.cost > 0) " (${rupees(s.cost)})" else ""}${if (s.address.isNotEmpty()) "\n        ${s.address}" else ""}")
         }
         appendLine()
         append("Planned with Wanderlist")
@@ -588,25 +738,27 @@ fun TripView(
 @Composable
 private fun BudgetCard(plan: TripPlan, busy: Boolean, error: String?, onReplan: (Int) -> Unit) {
     val c = Wl.c
-    val base = plan.budget ?: plan.estimate ?: plan.spent
+    val fixed = plan.travel + plan.hotel
+    val total = fixed + plan.buffer + plan.spent
+    val base = plan.budget ?: plan.estimate ?: total
     var target by remember(plan) { mutableIntStateOf(base) }
     val step = if (target < 10_000) 500 else if (target < 50_000) 1_000 else 5_000
 
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().card(RoundedCornerShape(20.dp)).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Lucide.Wallet, c.ink2, size = 16.dp)
-            T(if (plan.budget != null) "YOUR BUDGET" else "ESTIMATED BUDGET", sans(12f, W.Bold, tracking = 0.08f), color = c.ink3)
+            T(if (plan.budget != null) "YOUR BUDGET" else "ESTIMATED COST", sans(12f, W.Bold, tracking = 0.08f), color = c.ink3)
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            T(rupees(plan.spent), sans(28f, W.Extrabold, lineHeight = 1.2f, tracking = TIGHT))
+            T(rupees(total), sans(28f, W.Extrabold, lineHeight = 1.2f, tracking = TIGHT))
             if (plan.budget != null) T("of ${rupees(plan.budget)}", sans(14f, W.Semibold), Modifier.padding(bottom = 4.dp), color = c.ink3)
         }
         T(
-            "${rupees(plan.spent / plan.people.coerceAtLeast(1))} per person${if (plan.people > 1) " · for ${plan.people} people" else ""}",
+            "${rupees(total / plan.people.coerceAtLeast(1))} per person${if (plan.people > 1) " · for ${plan.people} people" else ""}",
             sans(13f),
             color = c.ink2,
         )
-        val over = plan.budget?.let { plan.spent - it }?.takeIf { it > 0 }
+        val over = plan.budget?.let { total - it }?.takeIf { it > 0 }
         if (over != null) {
             T(
                 "That’s ${rupees(over)} over — try another plan or raise the budget.",
@@ -616,32 +768,63 @@ private fun BudgetCard(plan: TripPlan, busy: Boolean, error: String?, onReplan: 
             )
         }
 
-        // where the money goes
-        val parts = BUCKETS.map { it to (plan.split[it.key] ?: 0) }.filter { it.second > 0 }
-        if (parts.isNotEmpty()) {
+        // where the money goes, line by line
+        val rows = buildList {
+            if (plan.travel > 0) add(Bucket("travel", "Travel there & back", Color(0xFF5B8DEF)) to plan.travel)
+            if (plan.hotel > 0) add(Bucket("hotel", "Hotel", Color(0xFFB794FF)) to plan.hotel)
+            for (b in BUCKETS) (plan.split[b.key] ?: 0).takeIf { it > 0 }?.let { add(b to it) }
+            if (plan.buffer > 0) add(Bucket("buffer", "Emergency buffer", Color(0xFF9AA0A6)) to plan.buffer)
+        }
+        if (rows.isNotEmpty()) {
             Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(10.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for ((b, v) in parts) Box(Modifier.weight(v.toFloat()).fillMaxHeight().background(b.color))
+                for ((b, v) in rows) Box(Modifier.weight(v.toFloat()).fillMaxHeight().background(b.color))
             }
-            FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for ((b, v) in parts) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((b, v) in rows) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.size(8.dp).background(b.color, CircleShape))
-                        T("${b.label} ${rupees(v)}", sans(12.5f, W.Semibold), color = c.ink2)
+                        T(b.label, sans(13f, W.Semibold), Modifier.weight(1f), color = c.ink2)
+                        T(
+                            when (b.key) {
+                                "travel", "hotel" -> "yours"
+                                "buffer" -> "keep aside"
+                                else -> "in the plan"
+                            },
+                            sans(11.5f),
+                            color = c.ink3,
+                        )
+                        T(rupees(v), sans(13.5f, W.Bold).copy(textAlign = TextAlign.End), Modifier.width(72.dp))
                     }
                 }
+            }
+            if (plan.planBudget != null) {
+                T(
+                    "The plan spends ${rupees(plan.spent)} of the ${rupees(plan.planBudget)} left after travel & hotel" +
+                        if (plan.buffer > 0) " and buffer." else ".",
+                    sans(12f),
+                    Modifier.padding(top = 8.dp),
+                    color = c.ink3,
+                )
+            }
+            if (plan.buffer > 0) {
+                T(
+                    "The budget is tight, so ${rupees(plan.buffer)} is kept aside for emergencies — a late cab, a pharmacy run, a missed bus.",
+                    sans(12f),
+                    Modifier.padding(top = 4.dp),
+                    color = c.ink3,
+                )
             }
         }
 
         // raise or lower it
         Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp).background(c.line))
-        T("Change the budget", sans(12.5f, W.Semibold), Modifier.padding(top = 12.dp), color = c.ink3)
+        T("Change the total budget", sans(12.5f, W.Semibold), Modifier.padding(top = 12.dp), color = c.ink3)
         Row(Modifier.padding(top = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RoundIcon(Lucide.Minus, target - step >= 500) { target -= step }
+            RoundIcon(Lucide.Minus, target - step >= fixed + 500) { target -= step }
             T(rupees(target), sans(18f, W.Extrabold).copy(textAlign = TextAlign.Center), Modifier.weight(1f))
             RoundIcon(Lucide.Plus) { target += step }
         }
-        val changed = target != base
-        if (changed) {
+        if (target != base) {
             Btn(
                 Modifier
                     .padding(top = 10.dp)
@@ -681,7 +864,7 @@ private fun DaySection(
             }
         }
         // whole-day route
-        val points = day.stops.filter { it.kind != "travel" && it.kind != "local" }.map { "${it.name}, ${it.area.ifEmpty { req.to }}" }
+        val points = day.stops.filter { it.kind != "local" }.map { placeQuery(it, req) }
         if (points.size >= 2) {
             Row(
                 Modifier.padding(top = 6.dp, start = 4.dp).tapArea {
@@ -710,15 +893,12 @@ private fun DaySection(
                         saved = id in saved,
                         onOpen = {
                             Haptics.tap()
-                            open(
-                                if (s.kind == "travel" && req.from != null) "https://www.google.com/maps/dir/?api=1&origin=${enc(req.from)}&destination=${enc(req.to)}"
-                                else "https://www.google.com/maps/search/?api=1&query=${enc(listOf(s.name, s.area, req.to).filter { it.isNotEmpty() }.distinct().joinToString(", "))}",
-                            )
+                            open("https://www.google.com/maps/search/?api=1&query=${enc(placeQuery(s, req))}")
                         },
                         onSave = catOfKind(s.kind)?.let { cat ->
                             {
                                 Haptics.success()
-                                onSave(id, ItemDraft(title = s.name, category = cat, note = s.note.ifEmpty { null }, location = listOf(s.area, req.to).filter { it.isNotEmpty() }.distinct().joinToString(", ")))
+                                onSave(id, ItemDraft(title = s.name, category = cat, note = s.note.ifEmpty { null }, location = s.address.ifEmpty { req.to }))
                             }
                         },
                     )
@@ -779,7 +959,16 @@ private fun StopRow(s: TripStop, index: Int, last: Boolean, saved: Boolean, onOp
                 }
             }
             T(s.name, sans(15.5f, W.Bold, lineHeight = 1.35f, tracking = TIGHT), Modifier.tapArea(onClick = onOpen))
-            if (s.area.isNotEmpty()) T1(s.area, sans(12f), color = c.ink3)
+            if (s.address.isNotEmpty()) {
+                Row(
+                    Modifier.padding(top = 1.dp).tapArea(onClick = onOpen),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Lucide.MapPin, if (s.lat != null) c.accent else c.ink3, size = 12.dp)
+                    T1(s.address, sans(12f), color = c.ink3)
+                }
+            }
             if (s.note.isNotEmpty()) T(s.note, sans(13f), Modifier.padding(top = 2.dp), color = c.ink2)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {

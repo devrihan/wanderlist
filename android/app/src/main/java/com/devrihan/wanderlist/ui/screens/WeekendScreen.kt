@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.devrihan.wanderlist.data.Item
+import com.devrihan.wanderlist.ui.Label
+import com.devrihan.wanderlist.data.CategoryId
+import com.devrihan.wanderlist.data.SavedTrip
 import com.devrihan.wanderlist.data.Profile
 import com.devrihan.wanderlist.data.Settings
 import com.devrihan.wanderlist.data.WEEKDAYS_LONG
@@ -164,7 +167,8 @@ fun WeekendScreen(
     profiles: Map<String, Profile>,
     onPlan: (List<String>) -> Unit,
     state: ScrollState,
-    onTrip: () -> Unit = {},
+    trips: List<SavedTrip> = emptyList(),
+    onTrip: (String?) -> Unit = {},
 ) {
     val c = Wl.c
     var spin by remember { mutableIntStateOf(0) }
@@ -320,7 +324,7 @@ fun WeekendScreen(
                 .appear(delayMs = 150, dy = 10.dp)
                 .press(scale = 0.98f) {
                     Haptics.tap()
-                    onTrip()
+                    onTrip(null)
                 }
                 .fillMaxWidth()
                 .card(RoundedCornerShape(22.dp))
@@ -333,10 +337,21 @@ fun WeekendScreen(
                 contentAlignment = Alignment.Center,
             ) { Icon(Lucide.Route, c.accent, size = 20.dp) }
             Column(Modifier.weight(1f)) {
-                T("Plan a trip", sans(15f, W.Bold))
+                T(if (trips.isEmpty()) "Plan a trip" else "Plan a new trip", sans(15f, W.Bold))
                 T("Pick a place, dates and budget — get a day-by-day plan", sans(13f), color = c.ink2)
             }
             Icon(Lucide.ChevronRight, c.ink3, size = 20.dp)
+        }
+
+        // saved trip plans
+        if (trips.isNotEmpty()) {
+            Label("Saved plans · ${trips.size}", Modifier.padding(top = 20.dp).appear(delayMs = 170, dy = 10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (t in trips) key(t.id) {
+                    val by = t.owner?.takeIf { it != me }?.let { profiles[it] }
+                    SavedTripRow(t, by?.let { p -> p.displayName?.substringBefore(' ') ?: p.username ?: "a buddy" }) { onTrip(t.id) }
+                }
+            }
         }
 
         // reminder
@@ -525,5 +540,51 @@ private fun Chip(
     ) {
         Icon(icon, fg, size = 14.dp)
         T1(text, sans(12f, weight), color = fg)
+    }
+}
+
+@Composable
+private fun SavedTripRow(t: SavedTrip, by: String?, onOpen: () -> Unit) {
+    val c = Wl.c
+    val p = t.plan
+    val total = p.travel + p.hotel + p.buffer + p.spent
+    val days = t.req.dates.size
+    val dates = SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(t.start)) +
+        if (days > 1) " – " + SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(t.start + (days - 1) * 86_400_000L)) else ""
+    Row(
+        Modifier
+            .press(scale = 0.98f) {
+                Haptics.tap()
+                onOpen()
+            }
+            .fillMaxWidth()
+            .card(RoundedCornerShape(20.dp))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(44.dp).background(c.tint(CategoryId.place), RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center,
+        ) { CatArt(Art.map, 28.dp) }
+        Column(Modifier.weight(1f)) {
+            T(t.name, sans(15f, W.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            T(
+                listOfNotNull(
+                    by?.let { "by $it" },
+                    "${t.req.from?.let { "$it → " } ?: ""}${t.req.to}",
+                    dates,
+                    if (t.req.people == 1) "solo" else "${t.req.people} people",
+                ).joinToString(" · "),
+                sans(12.5f),
+                color = c.ink2,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            T("₹" + java.text.NumberFormat.getIntegerInstance(Locale("en", "IN")).format(total), sans(14f, W.Extrabold))
+            T("$days day${if (days > 1) "s" else ""}", sans(11.5f, W.Semibold), color = c.ink3)
+        }
     }
 }

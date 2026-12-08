@@ -88,33 +88,40 @@ class Screens {
     }
 
     @Test fun trip_form() = shot("trip_form") {
-        TripSheet(true, now, {}, {})
+        TripSheet(true, now, null, 1, {}, {}, {}, {})
     }
 
     private val trip = TripPlan(
-        title = "Royal Mysuru in two days", summary = "Palaces, filter coffee and a sunset on Chamundi Hills.",
-        people = 2, budget = 5000, spent = 4720, km = 312,
-        split = mapOf("travel" to 1400, "stay" to 1800, "food" to 1120, "fun" to 400),
+        title = "Royal Mysuru on a shoestring", summary = "Palaces, filter coffee and a sunset on Chamundi Hills.",
+        people = 2, budget = 5000, travel = 1000, hotel = 1500, buffer = 500, planBudget = 2000, spent = 1840, km = 14,
+        split = mapOf("food" to 1080, "fun" to 520, "local" to 240),
         days = listOf(
             TripDay("Sat 13 Dec", "Palaces & coffee", listOf(
-                TripStop("6:30 AM", "KSRTC Airavat to Mysuru", "travel", "Majestic → Mysuru", 700, 145.0, "3 h bus", null, "Book the 6:30 AM non-stop on the KSRTC app."),
-                TripStop("10:00 AM", "Hotel RRR", "food", "Gandhi Square", 360, 1.2, "5 min auto", "1 h", "Ghee masala dosa and filter coffee."),
-                TripStop("11:30 AM", "Mysore Palace", "sight", "Sayyaji Rao Rd", 240, 0.6, "walk 8 min", "2 h", "Go back at 7 PM on Sunday for the lights."),
-                TripStop("4:00 PM", "Depth n Green", "cafe", "Jayalakshmipuram", 300, 4.0, "15 min auto", "1 h", ""),
-                TripStop("9:30 PM", "Hotel Pai Vista", "stay", "Near bus stand", 1800, 3.5, "auto", null, "Book a double room ahead."),
+                TripStop("8:30 AM", "Hotel RRR", "food", "Gandhi Square, Mysuru 570001", 360, 0.0, null, "1 h", "Ghee masala dosa and filter coffee.", 12.3086, 76.6526),
+                TripStop("10:00 AM", "Mysore Palace", "sight", "Sayyaji Rao Rd, Agrahara, Mysuru 570001", 240, 0.8, "walk 10 min", "2 h", "Go back at 7 PM on Sunday for the lights.", 12.3052, 76.6552),
+                TripStop("1:00 PM", "Depth n Green", "cafe", "Jayalakshmipuram, Mysuru", 300, 4.0, "15 min auto", "1 h", ""),
+                TripStop("4:30 PM", "Chamundi Hills", "sight", "Chamundi Hill Rd, Mysuru", 0, 9.2, "25 min auto", "2 h", "Sunset from the Nandi statue viewpoint."),
             )),
         ),
         tips = listOf("Carry cash for autos.", "Palace is shut to cameras inside."),
     )
-    private val tripReq = TripRequest("Mysuru", "Bengaluru", listOf("Sat 13 Dec", "Sun 14 Dec"), 2, 5000)
+    private val tripReq = TripRequest("Mysuru", "Bengaluru", listOf("Sat 13 Dec", "Sun 14 Dec"), 2, 5000, 1000, 1500)
 
-    @Config(qualifiers = "w400dp-h1900dp-xxhdpi")
+    @Config(qualifiers = "w400dp-h2100dp-xxhdpi")
     @Test fun trip_plan() = shot("trip_plan") {
         Column(Modifier.padding(20.dp)) { TripView(trip, tripReq, false, null, {}, {}, {}) }
     }
 
-    @Config(qualifiers = "w400dp-h1900dp-xxhdpi")
+    @Config(qualifiers = "w400dp-h2100dp-xxhdpi")
     @Test fun trip_plan_dark() = shot("trip_plan_dark", dark = true) {
-        Column(Modifier.padding(20.dp)) { TripView(trip.copy(budget = null, estimate = 5200), tripReq, false, null, {}, {}, {}) }
+        Column(Modifier.padding(20.dp)) { TripView(trip.copy(budget = null, buffer = 0, planBudget = null, estimate = 4400), tripReq, false, null, {}, {}, {}) }
+    }
+
+    @Config(qualifiers = "w400dp-h2400dp-xxhdpi")
+    @Test fun weekend_saved() = shot("weekend_saved") {
+        WeekendScreen(
+            items.take(1), 4, DEFAULT_SETTINGS, now, "granted", {}, { true }, {}, {}, {}, {}, {}, "me", mapOf("me" to me, "bud" to Profile("bud", "b@c.d", "asha", "Asha R")), {}, rememberScrollState(),
+            trips = listOf(SavedTrip(name = "Mysuru plan", start = now, req = tripReq, plan = trip, owner = "me"), SavedTrip(name = "Coorg monsoon weekend", start = now, req = tripReq.copy(to = "Coorg", people = 4), plan = trip, owner = "bud")),
+        )
     }
 }

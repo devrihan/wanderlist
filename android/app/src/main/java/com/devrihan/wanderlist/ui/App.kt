@@ -41,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +60,7 @@ import com.devrihan.wanderlist.MainActivity
 import com.devrihan.wanderlist.data.Ai
 import com.devrihan.wanderlist.data.Auth
 import com.devrihan.wanderlist.data.Decoy
+import com.devrihan.wanderlist.data.Trips
 import com.devrihan.wanderlist.data.Geocoder
 import com.devrihan.wanderlist.data.Item
 import com.devrihan.wanderlist.data.Prefs
@@ -193,12 +195,21 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
     LaunchedEffect(priv) { real.paused = priv }
     val decoy = remember(user.id) { Decoy(user.id) { real.now } }
     val s: SpotStore = if (priv) decoy else real
+    // Saved trip plans, shared with buddies; private mode keeps its own, in memory only.
+    val trips = remember(user.id, priv) { Trips(if (priv) null else user.id, scope, say) }
+    DisposableEffect(trips) { onDispose { trips.close() } }
+    // A new or removed buddy changes whose plans we can see.
+    val buddyKey = real.buddies.joinToString(",") { it.profile.id }
+    LaunchedEffect(trips, buddyKey) { trips.refresh() }
+    val visibleTrips = trips.list.filter { priv || it.owner == null || it.owner == user.id || real.buddies.any { b -> b.profile.id == it.owner } }
 
     var pin by remember { mutableStateOf<PinState?>(null) }
     var tab by remember { mutableStateOf(Tab.list) }
     var prevTab by remember { mutableStateOf(Tab.list) }
     var sheet by remember { mutableStateOf<SheetId?>(null) }
     var planIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    var tripId by remember { mutableStateOf<String?>(null) }
+    var tripOpens by remember { mutableIntStateOf(0) }
     var editingList by remember { mutableStateOf<String?>(null) }
     var spotId by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<Item?>(null) }
@@ -313,6 +324,13 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
         { ids ->
             planIds = ids
             sheet = SheetId.plan
+        }
+    }
+    val openTrip: (String?) -> Unit = remember {
+        { id ->
+            tripId = id
+            tripOpens++
+            sheet = SheetId.trip
         }
     }
     val openListEdit: (String) -> Unit = remember {
@@ -464,7 +482,8 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
                             onOpen = openSpot, onAdd = openAdd, onSettings = { sheet = SheetId.settings },
                             onEnableNotifications = requestPermission, me = me.id, profiles = profiles, onPlan = openPlan,
                             state = weekendScroll,
-                            onTrip = { sheet = SheetId.trip },
+                            trips = visibleTrips,
+                            onTrip = openTrip,
                         )
                     }
                 }
@@ -543,10 +562,23 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
         TripSheet(
             open = sheet == SheetId.trip,
             now = real.now,
+            trip = trips[tripId],
+            openKey = tripOpens,
             onClose = { sheet = null },
             onSave = { d ->
                 s.add(d)
                 say("Saved “${d.title}” to your list")
+            },
+            onKeep = { t ->
+                val first = tripId == null
+                trips.put(t)
+                tripId = t.id
+                if (first) say("Saved “${t.name}” to your plans")
+            },
+            onDelete = { t ->
+                val undo = trips.remove(t.id)
+                sheet = null
+                showToast("Deleted “${t.name}”", "Undo", undo)
             },
         )
 

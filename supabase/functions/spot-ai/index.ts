@@ -6,7 +6,7 @@
 //   POST { action: 'link', text }                  → { spot: { title, category, location, note } }
 //   POST { action: 'geo', places: [{ q, area }] }  → { results: [{ lat, lng, approx } | null] }
 //   POST { action: 'plan', day, start, transport, from?, spots, distances? } → { plan }
-//   POST { action: 'trip', to, from?, dates, people, budget?, style? } → { trip }
+//   POST { action: 'trip', to, from?, dates, people, budget?, travel?, hotel?, style? } → { trip }
 //
 // Uses gpt-oss-120b with Groq's built-in browser search so answers (dishes, prices,
 // tickets) come from the live web; falls back to the model alone if search fails.
@@ -632,21 +632,83 @@ Reply with ONLY JSON:
 
 // ── trip planner ───────────────────────────────────────────────────────────
 
-/** Kinds of stop, and the budget bucket each one counts towards. */
+/** Kinds of stop, and the budget bucket each one counts towards. Travel there and the hotel are the user's own numbers. */
 const STOP_KINDS: Record<string, string> = {
-  travel: 'travel', // getting there and back (bus, train, car, flight)
-  local: 'travel', // cab/auto/bus between stops
-  stay: 'stay',
   food: 'food',
   cafe: 'food',
   sight: 'fun',
   activity: 'fun',
   shopping: 'fun',
+  local: 'local', // cab/auto/bus between stops
 }
 
 const num = (v: unknown) => {
   const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/[^\d.]/g, ''))
   return Number.isFinite(n) && n >= 0 ? n : 0
+}
+
+/**
+ * Money kept aside for emergencies — only when the budget is tight
+ * (under ~₹1,500 per person per day for the plan itself).
+ */
+function bufferFor(left: number, people: number, days: number) {
+  if (left <= 0 || left / people / days >= 1500) return 0
+  const b = left < 3000 ? 500 : 1000
+  return Math.min(b, Math.floor((left * 0.25) / 100) * 100)
+}
+
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length > 2 && !['the', 'and', 'cafe', 'restaurant', 'hotel', 'temple', 'road'].includes(w))
+
+/** A place by name near the destination, from OpenStreetMap, only if the name really matches. */
+async function findPlace(name: string, near: { lat: number; lng: number }) {
+  const res = await fetch(`${PHOTON}?limit=5&lang=en&q=${encodeURIComponent(name)}&lat=${near.lat}&lon=${near.lng}`, {
+    headers: { 'User-Agent': GEO_UA },
+    signal: AbortSignal.timeout(6000),
+  })
+  if (!res.ok) return null
+  const body = (await res.json().catch(() => null)) as {
+    features?: { geometry?: { coordinates?: number[] }; properties?: { name?: string } }[]
+  } | null
+  const want = words(name)
+  for (const f of body?.features ?? []) {
+    const c = f.geometry?.coordinates
+    if (!c || c.length !== 2) continue
+    const p = { lat: c[1], lng: c[0] }
+    if (!within(p, near, 30)) continue
+    const got = words(f.properties?.name ?? '')
+    if (want.length && !want.some((w) => got.includes(w))) continue
+    return p
+  }
+  return null
+}
+
+/** Runs [fn] over [list], a few at a time. */
+async function pool<T, R>(list: T[], n: number, fn: (t: T) => Promise<R>) {
+  const out: R[] = new Array(list.length)
+  let i = 0
+  await Promise.all(
+    Array.from({ length: Math.min(n, list.length) }, async () => {
+      while (i < list.length) {
+        const k = i++
+        out[k] = await fn(list[k])
+      }
+    }),
+  )
+  return out
+}
+
+const kmBetween = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+  const rad = (d: number) => (d * Math.PI) / 180
+  const dLat = rad(b.lat - a.lat)
+  const dLng = rad(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(h))
 }
 
 async function trip(body: Record<string, unknown>) {
@@ -657,64 +719,94 @@ async function trip(body: Record<string, unknown>) {
   if (!dates.length) throw new HttpError(400, 'Pick your dates')
   const people = Math.min(20, Math.max(1, Math.round(num(body.people)) || 1))
   const budget = Math.round(num(body.budget))
+  const travel = Math.round(num(body.travel))
+  const hotel = Math.round(num(body.hotel))
   const style = clip(body.style, 100)
 
-  const budgetLine = budget
-    ? `Total budget: ₹${budget} for all ${people} ${people === 1 ? 'person' : 'people'} together (about ₹${Math.round(budget / people)} each), covering everything — travel${from ? ' there and back' : ''}, stay, food, tickets, local transport. The sum of all stop costs MUST stay within it (aim for 90–100% of it). Pick cheaper or pricier options to fit: a tight budget means buses, hostels/budget lodges and local eateries; a generous one means comfortable cabs, nicer hotels and well-known restaurants.`
-    : `No budget given: plan a comfortable mid-range trip and estimate what it costs.`
+  const left = budget ? budget - travel - hotel : 0
+  if (budget && left <= 0) throw new HttpError(400, 'Travel and hotel use up the whole budget — raise it or lower those')
+  const buffer = budget ? bufferFor(left, people, dates.length) : 0
+  const planBudget = budget ? left - buffer : 0
 
-  const prompt = `Plan a ${dates.length}-day trip to ${to}${from ? `, starting from ${from}` : ''}, for ${people} ${people === 1 ? 'person' : 'people'}.
+  const who = `${people} ${people === 1 ? 'person' : 'people'}`
+  const budgetLine = planBudget
+    ? `Spending money for the plan: ₹${planBudget} in total for all ${who} over ${dates.length} day${dates.length > 1 ? 's' : ''} (about ₹${Math.round(planBudget / people / dates.length)} per person per day). It covers food, cafés, tickets, activities and local cabs/autos. The sum of all stop costs MUST stay within it (aim for 85–100%). A tight amount means street food, local eateries, free sights and buses/walking; a generous one means well-known restaurants and cabs.`
+    : `No budget given: plan comfortable mid-range spending and estimate it.`
+
+  const prompt = `Plan ${dates.length} day${dates.length > 1 ? 's' : ''} out in ${to} for ${who}${from ? ` coming from ${from}` : ''}.
 Days: ${dates.join(', ')}.
+Travel to ${to} and back, and the hotel, are already sorted — do NOT include them, no travel or hotel stops.
 ${budgetLine}
 ${style ? `They'd like: ${style}.` : ''}
 
 Rules:
-- Use real, well-known, currently operating places in and around ${to} (popular restaurants, cafés, sights). Never invent places.
-- Each day is a timeline from morning to night: breakfast, sights, lunch, a café, more sights or an activity, dinner, and where they sleep (one "stay" stop at the end of each night except the last day).
-${from ? `- Day 1 starts with the journey from ${from} (a "travel" stop with the mode, e.g. "KSRTC bus" or "Train — Shatabdi"); the last day ends with the journey back.` : ''}
-- Group stops that are close to each other on the same day and order them so they don't backtrack. Add a "local" stop only for longer hops if you want; otherwise put the hop in the next stop's "go".
-- cost = ₹ for the WHOLE group of ${people} at that stop (tickets × people, meal for ${people}, rooms for ${people}, cab fare). 0 if free.
-- km = road distance from the previous stop (or from the hotel/start), 0 for the first stop of a day after the stay. go = how they get there, short, e.g. "10 min auto" or "walk 5 min".
-- time like "8:30 AM"; stay like "1 h 30 min".
-- note: one specific tip (what to order/see/do), under 16 words.
-- kind: one of travel, local, stay, food, cafe, sight, activity, shopping.
-- area = neighbourhood or landmark, so Google Maps can find it.
+- Only real, well-known, currently operating places in and around ${to}, with the name exactly as it appears on Google Maps. Never invent places.
+- address = the place's real street address: street/road, area, city and PIN code if you know it (e.g. "Sayyaji Rao Rd, Agrahara, Mysuru 570001").
+- Each day is a timeline from morning to night: breakfast, sights, lunch, a café, more sights or an activity, dinner.
+- Group stops that are close to each other on the same day and order them so they don't backtrack.
+- cost = ₹ for the WHOLE group of ${people} at that stop (tickets × people, meal for ${people}, cab fare). 0 if free. Add a "local" stop only for a long cab/bus hop worth paying for.
+- km = road distance from the previous stop (0 for the first stop of a day). go = how they get there, e.g. "10 min auto" or "walk 5 min".
+- time like "8:30 AM"; stay like "1 h 30 min". note: one specific tip (what to order/see/do), under 16 words.
+- kind: one of food, cafe, sight, activity, shopping, local.
 
 Reply with ONLY JSON:
-{"title": "catchy 3-6 word name", "summary": "one sentence", ${budget ? '' : '"estimate": total ₹ for the group as a number, '}"days": [{"theme": "2-4 words", "stops": [{"time": "...", "name": "...", "kind": "...", "area": "...", "cost": 0, "km": 0, "go": "...", "stay": "...", "note": "..."}]}], "tips": ["2-3 short practical tips"]}`
+{"title": "catchy 3-6 word name", "summary": "one sentence", "days": [{"theme": "2-4 words", "stops": [{"time": "...", "name": "...", "kind": "...", "address": "...", "cost": 0, "km": 0, "go": "...", "stay": "...", "note": "..."}]}], "tips": ["2-3 short practical tips"]}`
 
-  const raw = await plain(
-    [
-      { role: 'system', content: 'You are an expert Indian travel planner who knows real places, prices in ₹ and distances. You answer with valid JSON only.' },
-      { role: 'user', content: prompt },
-    ],
-    Math.min(8000, 2000 + 900 * dates.length),
-  )
+  const [raw, center] = await Promise.all([
+    plain(
+      [
+        { role: 'system', content: 'You are an expert Indian travel planner who knows real places, their addresses, prices in ₹ and distances. You answer with valid JSON only.' },
+        { role: 'user', content: prompt },
+      ],
+      Math.min(8000, 2000 + 900 * dates.length),
+    ),
+    nominatim(to).catch(() => null),
+  ])
   const o = parseJson(clean(raw))
 
   const days = (Array.isArray(o.days) ? o.days : []).slice(0, dates.length).map((d, n) => {
     const day = (d ?? {}) as Record<string, unknown>
     const stops = (Array.isArray(day.stops) ? day.stops : [])
-      .slice(0, 14)
+      .slice(0, 12)
       .map((x) => x as Record<string, unknown>)
+      .filter((x) => Object.hasOwn(STOP_KINDS, String(x.kind)) || !['travel', 'stay', 'hotel'].includes(String(x.kind)))
       .map((x) => ({
         time: str(x.time, 20) ?? '',
         name: str(x.name, 80) ?? '',
         kind: Object.hasOwn(STOP_KINDS, String(x.kind)) ? String(x.kind) : 'sight',
-        area: str(x.area, 100) ?? '',
+        address: str(x.address, 140) ?? str(x.area, 140) ?? '',
         cost: Math.round(num(x.cost)),
         km: Math.round(num(x.km) * 10) / 10,
         go: str(x.go, 40),
         stay: str(x.stay, 24),
         note: str(x.note, 160) ?? '',
+        lat: undefined as number | undefined,
+        lng: undefined as number | undefined,
       }))
       .filter((x) => x.name)
     return { date: dates[n], theme: str(day.theme, 40) ?? '', stops }
   })
   if (!days.some((d) => d.stops.length)) throw new HttpError(502, 'Couldn’t make a plan for that trip — try again')
 
+  // Check each place on the map near the destination; real positions also give real distances.
+  if (center) {
+    const all = days.flatMap((d) => d.stops).filter((s) => s.kind !== 'local')
+    const hits = await pool(all, 4, (s) => findPlace(s.name, center).catch(() => null))
+    all.forEach((s, k) => {
+      const p = hits[k]
+      if (p) Object.assign(s, { lat: Math.round(p.lat * 1e6) / 1e6, lng: Math.round(p.lng * 1e6) / 1e6 })
+    })
+    for (const d of days)
+      for (let k = 1; k < d.stops.length; k++) {
+        const a = d.stops[k - 1]
+        const b = d.stops[k]
+        if (a.lat !== undefined && a.lng !== undefined && b.lat !== undefined && b.lng !== undefined)
+          b.km = Math.round(kmBetween({ lat: a.lat, lng: a.lng }, { lat: b.lat, lng: b.lng }) * 1.3 * 10) / 10
+      }
+  }
+
   // Totals come from the stops themselves, so the numbers on screen always add up.
-  const split: Record<string, number> = { travel: 0, stay: 0, food: 0, fun: 0 }
+  const split: Record<string, number> = { food: 0, fun: 0, local: 0 }
   let km = 0
   for (const d of days)
     for (const s of d.stops) {
@@ -727,7 +819,11 @@ Reply with ONLY JSON:
     summary: str(o.summary, 220) ?? '',
     people,
     budget: budget || null,
-    estimate: budget ? null : Math.round(Math.max(spent, num(o.estimate)) / 100) * 100 || null,
+    travel,
+    hotel,
+    buffer,
+    planBudget: planBudget || null,
+    estimate: budget ? null : Math.ceil((spent + travel + hotel) / 100) * 100,
     spent,
     split,
     km: Math.round(km),
