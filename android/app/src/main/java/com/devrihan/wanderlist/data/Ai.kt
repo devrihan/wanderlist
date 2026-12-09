@@ -27,7 +27,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.IOException
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 
 /** The assistant failed; [message] is ready to show. */
@@ -153,9 +160,17 @@ data class TripPlan(
 /** The `spot-ai` edge function: spot guides, chat, reading shared links, day plans. */
 object Ai {
     private val http = HttpClient(OkHttp) {
-        install(HttpTimeout) { requestTimeoutMillis = 60_000; connectTimeoutMillis = 15_000 }
+        // Web-search answers can take a minute or two when Groq is rate-limiting (the server
+        // waits and retries); stay just under the edge function's 150 s limit.
+        install(HttpTimeout) { requestTimeoutMillis = 140_000; socketTimeoutMillis = 140_000; connectTimeoutMillis = 15_000 }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * One web-search lookup at a time: Groq's free tier allows ~8k tokens a minute and a single
+     * search uses most of it, so parallel lookups just rate-limit each other into timeouts.
+     */
+    private val searchGate = Semaphore(1)
 
     private suspend fun call(body: JsonObject): JsonObject {
         val token = runCatching { Supa.client.auth.currentAccessTokenOrNull() }.getOrNull() ?: Supa.anonKey
@@ -166,8 +181,22 @@ object Ai {
                 contentType(ContentType.Application.Json)
                 setBody(JsonCodec.encodeToString(body))
             }
-        } catch (e: IOException) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpRequestTimeoutException) {
+            throw AiException("The assistant is taking too long — try again in a minute")
+        } catch (e: SocketTimeoutException) {
+            throw AiException("The assistant is taking too long — try again in a minute")
+        } catch (e: java.net.SocketTimeoutException) {
+            throw AiException("The assistant is taking too long — try again in a minute")
+        } catch (e: UnknownHostException) {
             throw AiException("You’re offline")
+        } catch (e: java.net.ConnectException) {
+            throw AiException("You’re offline")
+        } catch (e: ConnectTimeoutException) {
+            throw AiException("You’re offline")
+        } catch (e: IOException) {
+            throw AiException("Couldn’t reach the assistant — try again")
         } catch (e: Exception) {
             throw AiException("Couldn’t reach the assistant")
         }
@@ -205,7 +234,7 @@ object Ai {
     /** Starts (or joins) a guide lookup for [item]; [force] starts a fresh one. */
     fun infoAsync(item: Item, force: Boolean = false): Deferred<SpotInfo> {
         if (!force) infoInflight[item.id]?.let { return it }
-        val d = scope.async { fetchInfo(item) }
+        val d = scope.async { searchGate.withPermit { fetchInfo(item) } }
         infoInflight[item.id] = d
         d.invokeOnCompletion { infoInflight.remove(item.id, d) }
         return d
@@ -238,8 +267,9 @@ object Ai {
     }
 
     /** New and trending spots in a city; see [Discover.refresh]. Returns the raw `spots` array. */
-    suspend fun discover(body: JsonObject): JsonElement? =
+    suspend fun discover(body: JsonObject): JsonElement? = searchGate.withPermit {
         call(JsonObject(mapOf("action" to kotlinx.serialization.json.JsonPrimitive("discover")) + body))["spots"]
+    }
 
     suspend fun planTrip(req: TripRequest): TripPlan {
         val body = JsonCodec.encodeToJsonElement(req).jsonObject

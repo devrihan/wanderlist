@@ -56,8 +56,14 @@ async function groq(messages: Msg[], opts: { json?: boolean; maxTokens: number; 
   const key = Deno.env.get('GROQ_API_KEY')
   if (!key) throw new HttpError(500, 'Assistant is not configured')
 
+  // The app waits up to 140 s and the gateway cuts off at 150 s: stop retrying well before.
+  const started = Date.now()
+  const left = () => 110_000 - (Date.now() - started)
+
   const attempt = async (model: string, search: boolean, msgs = messages) => {
+    if (left() < 15_000) throw new HttpError(429, 'Out of time')
     const res = await fetch(GROQ_URL, {
+      signal: AbortSignal.timeout(Math.min(70_000, left())),
       method: 'POST',
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -104,7 +110,8 @@ async function groq(messages: Msg[], opts: { json?: boolean; maxTokens: number; 
       last = e
     }
   }
-  if (last instanceof HttpError && (last.status === 429 || last.status === 413))
+  const timedOut = last instanceof DOMException && (last.name === 'TimeoutError' || last.name === 'AbortError')
+  if (timedOut || (last instanceof HttpError && (last.status === 429 || last.status === 413)))
     throw new HttpError(429, 'The assistant is busy right now — try again in a minute')
   throw last
 }
