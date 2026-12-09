@@ -119,19 +119,25 @@ fun SpotSheet(
     onToggleDone: (String) -> Unit,
     onInfo: (String, SpotInfo) -> Unit,
     distance: Double?,
+    /** Set for a recommendation that isn't on the list: shows "Add" instead of edit / done. */
+    preview: RecPreview? = null,
 ) {
     // Keep showing the last item while the sheet animates out.
     val shown = rememberLast(item)
+    val shownPreview = rememberLast(preview)
     val title: (@Composable () -> Unit)? = if (shown != null) {
-        { Header(shown, owner, distance) { onEdit(shown) } }
+        { Header(shown, owner, distance, if (shownPreview != null) null else ({ onEdit(shown) })) }
     } else null
     Sheet(open = item != null, onClose = onClose, title = title) {
-        if (shown != null) key(shown.id) { Body(shown, onToggleDone, onInfo) }
+        if (shown != null) key(shown.id) { Body(shown, onToggleDone, onInfo, shownPreview) }
     }
 }
 
+/** A recommendation shown in the spot sheet: [added] once it's on the user's list. */
+class RecPreview(val added: Boolean, val onAdd: () -> Unit)
+
 @Composable
-private fun Header(item: Item, owner: Profile?, distance: Double?, onEdit: () -> Unit) {
+private fun Header(item: Item, owner: Profile?, distance: Double?, onEdit: (() -> Unit)?) {
     val c = Wl.c
     val cat = catOf(item.category)
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
@@ -183,7 +189,7 @@ private fun Header(item: Item, owner: Profile?, distance: Double?, onEdit: () ->
                 }
             }
         }
-        Box(
+        if (onEdit != null) Box(
             Modifier
                 .press(scale = 0.9f) {
                     Haptics.tap()
@@ -206,7 +212,7 @@ private fun SmallChip(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Body(item: Item, onToggleDone: (String) -> Unit, onInfo: (String, SpotInfo) -> Unit) {
+private fun Body(item: Item, onToggleDone: (String) -> Unit, onInfo: (String, SpotInfo) -> Unit, preview: RecPreview?) {
     val c = Wl.c
     val context = LocalContext.current
     var loading by remember { mutableStateOf(false) }
@@ -302,7 +308,22 @@ private fun Body(item: Item, onToggleDone: (String) -> Unit, onInfo: (String, Sp
                     T(booking.label, sans(14f, W.Bold), color = fg)
                 }
             }
-            Box(
+            if (preview != null) Row(
+                Modifier
+                    .press(enabled = !preview.added, scale = 0.94f) {
+                        Haptics.success()
+                        preview.onAdd()
+                    }
+                    .height(48.dp)
+                    .background(if (preview.added) c.emerald50 else c.accent, r16)
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val fg = if (preview.added) c.emerald700 else Color.White
+                Icon(if (preview.added) Lucide.Check else Lucide.Plus, fg, size = 18.dp, strokeWidth = 2.8f)
+                T(if (preview.added) "On your list" else "Add", sans(14f, W.Bold), color = fg)
+            } else Box(
                 Modifier
                     .press(scale = 0.92f) {
                         if (!item.done) Haptics.success()

@@ -27,7 +27,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = (System.getenv("VERSION_NAME") ?: "3.2.0").removePrefix("v")
+        versionName = (System.getenv("VERSION_NAME") ?: "3.3.0").removePrefix("v")
 
         buildConfigField("String", "SUPABASE_URL", quoted(env("VITE_SUPABASE_URL")))
         buildConfigField("String", "SUPABASE_ANON_KEY", quoted(env("VITE_SUPABASE_ANON_KEY")))

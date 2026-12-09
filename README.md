@@ -9,6 +9,7 @@ Every week (Friday 6 PM by default) you get a notification with 1–3 picks from
 - Swipe right → "Been there", swipe left → delete (with undo)
 - **This weekend** tab: your picks, shuffle them, or swap a single one; tap Directions to open Maps
 - **Plan a trip**: from, to, dates, people and an optional budget (travel & hotel entered separately, buffer kept aside when tight); get a day-by-day plan with meals, cafés and sights, real addresses, costs and distances. Save plans, re-plan or delete them — buddies see and edit them too
+- **Discover Bengaluru**: ~150 top spots grouped into cafés, eateries, food to try (and where), bars, attractions, museums, parks, bike rides, markets and things to do; tap for the guide, directions and chat, + to add to your list, Refresh to pull in new and trending places
 - Weekly nudge: pick the day, time and number of ideas; preview + test notification
 - Native Kotlin/Compose app: smooth spring animations, haptics, works offline with a local cache
 

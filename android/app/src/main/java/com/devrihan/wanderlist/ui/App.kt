@@ -78,7 +78,12 @@ import com.devrihan.wanderlist.logic.applyFilters
 import com.devrihan.wanderlist.logic.distanceTo
 import com.devrihan.wanderlist.logic.listsOf
 import com.devrihan.wanderlist.notify.Notify
+import com.devrihan.wanderlist.ui.screens.DiscoverScreen
 import com.devrihan.wanderlist.ui.screens.ListScreen
+import com.devrihan.wanderlist.ui.sheets.RecPreview
+import com.devrihan.wanderlist.data.AiException
+import com.devrihan.wanderlist.data.Discover
+import com.devrihan.wanderlist.data.Rec
 import com.devrihan.wanderlist.ui.screens.MapScreen
 import com.devrihan.wanderlist.ui.screens.Onboarding
 import com.devrihan.wanderlist.ui.screens.SignInScreen
@@ -165,7 +170,7 @@ fun Splash() {
     }
 }
 
-private enum class SheetId { item, spot, settings, filters, buddies, plan, list, trip }
+private enum class SheetId { item, spot, rec, settings, filters, buddies, plan, list, trip }
 private enum class PinState { set, setOn, unlock }
 
 @Composable
@@ -219,6 +224,9 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
     val loc = rememberMyLocation()
     val listState = rememberLazyListState()
     val weekendScroll = rememberScrollState()
+    val discoverState = rememberLazyListState()
+    var recShown by remember { mutableStateOf<Rec?>(null) }
+    var discovering by remember { mutableStateOf(false) }
 
     val sRef by rememberUpdatedState(s)
 
@@ -318,6 +326,52 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
         { item ->
             spotId = item.id
             sheet = SheetId.spot
+        }
+    }
+    val openRec: (Rec) -> Unit = remember {
+        { r ->
+            recShown = r
+            sheet = SheetId.rec
+        }
+    }
+    val addRec: (Rec) -> Unit = remember {
+        { r ->
+            sRef.add(
+                ItemDraft(
+                    title = r.title,
+                    category = r.category,
+                    note = if (r.spot != null) "Try the ${r.name.lowercase()}" else r.tag,
+                    location = r.location,
+                ),
+            )
+            // Keep the guide already looked up for it.
+            Discover.info(r.id)?.let { info ->
+                sRef.items.firstOrNull { it.title == r.title && it.info == null }?.let { sRef.setInfo(it.id, info) }
+            }
+            showToast("Added “${r.title}” to your list", null, null)
+        }
+    }
+    val refreshDiscover: (com.devrihan.wanderlist.data.RecGroup?) -> Unit = { g ->
+        if (!discovering) scope.launch {
+            discovering = true
+            try {
+                val n = Discover.refresh(g)
+                say(
+                    when {
+                        n == 0 -> "Nothing new right now — your list is up to date"
+                        n == 1 -> "Found 1 new spot ✨"
+                        else -> "Found $n new spots ✨"
+                    },
+                )
+            } catch (e: AiException) {
+                say(e.message ?: "Couldn’t reach the assistant")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                say("Couldn’t reach the assistant")
+            } finally {
+                discovering = false
+            }
         }
     }
     val openPlan: (List<String>) -> Unit = remember {
@@ -439,6 +493,8 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
     val items = s.items
     val spotItem = spotId?.let { id -> items.firstOrNull { it.id == id } }
     val allLists = remember(items) { listsOf(items).map { it.name } }
+    // Which Discover spots are already on the list (by loose name match).
+    val savedKeys = remember(items) { items.mapTo(HashSet()) { Discover.key(it.title) } }
 
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
@@ -472,6 +528,10 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
                             holdMs = if (priv) 2000 else 1000, here = loc.here, locStatus = loc.status, onLocate = locate,
                             onEditList = openListEdit, onPlan = openPlan, state = listState,
                         )
+                        Tab.discover -> DiscoverScreen(
+                            savedKeys = savedKeys, now = real.now, refreshing = discovering, onRefresh = refreshDiscover,
+                            onOpen = openRec, onAdd = addRec, state = discoverState,
+                        )
                         Tab.map -> MapScreen(
                             items = items, here = loc.here, locStatus = loc.status, onLocate = locate, onOpen = openSpot,
                             pending = geocoder.pending, onPlan = openPlan, dark = dark,
@@ -495,7 +555,14 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
             onTab = { t ->
                 if (t == tab) {
                     // Tapping the current tab scrolls back to the top.
-                    scope.launch { if (t == Tab.list) listState.animateScrollToItem(0) else if (t == Tab.weekend) weekendScroll.animateScrollTo(0) }
+                    scope.launch {
+                        when (t) {
+                            Tab.list -> listState.animateScrollToItem(0)
+                            Tab.discover -> discoverState.animateScrollToItem(0)
+                            Tab.weekend -> weekendScroll.animateScrollTo(0)
+                            Tab.map -> Unit
+                        }
+                    }
                 } else {
                     prevTab = tab
                     tab = t
@@ -547,6 +614,20 @@ private fun Main(user: UserInfo, activity: MainActivity, themePref: ThemePref, o
             onToggleDone = toggleDone,
             onInfo = { id, info -> s.setInfo(id, info) },
             distance = spotItem?.let { distanceTo(it, loc.here) },
+        )
+
+        // A Discover recommendation: same guide, chat and directions, with "Add" instead of edit/done.
+        val rec = recShown
+        val recItem = rec?.let { it.asItem(Discover.info(it.id)) }
+        SpotSheet(
+            item = if (sheet == SheetId.rec) recItem else null,
+            owner = null,
+            onClose = { sheet = null },
+            onEdit = {},
+            onToggleDone = {},
+            onInfo = { id, info -> Discover.setInfo(id, info) },
+            distance = null,
+            preview = rec?.let { r -> RecPreview(added = Discover.key(r.title) in savedKeys, onAdd = { addRec(r) }) },
         )
 
         PlanSheet(

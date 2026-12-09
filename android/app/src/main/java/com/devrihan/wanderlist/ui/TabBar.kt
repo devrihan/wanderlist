@@ -59,12 +59,13 @@ import com.devrihan.wanderlist.ui.theme.sans
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Tab { list, map, weekend }
+enum class Tab { list, discover, map, weekend }
 
 private data class TabDef(val id: Tab, val label: String, val icon: LucideIcon)
 
 private val TABS = listOf(
     TabDef(Tab.list, "My list", Lucide.ListTodo),
+    TabDef(Tab.discover, "Discover", Lucide.Compass),
     TabDef(Tab.map, "Map", Lucide.Map),
     TabDef(Tab.weekend, "Weekend", Lucide.Sparkles),
 )

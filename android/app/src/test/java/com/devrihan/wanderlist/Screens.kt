@@ -118,6 +118,23 @@ class Screens {
     }
 
     @Config(qualifiers = "w400dp-h2400dp-xxhdpi")
+    @Test fun discover() {
+        Prefs.init(org.robolectric.RuntimeEnvironment.getApplication())
+        shot("discover") {
+            DiscoverScreen(setOf(Discover.key("Toit")), now, false, {}, {}, {}, rememberLazyListState())
+            Box(Modifier.fillMaxSize()) { TabBar(Tab.discover, {}, {}, 0) }
+        }
+    }
+
+    @Test fun discover_sheet() {
+        Prefs.init(org.robolectric.RuntimeEnvironment.getApplication())
+        val rec = Discover.all.first { it.group == RecGroup.dishes }
+        shot("discover_sheet") {
+            SpotSheet(rec.asItem(null), null, {}, {}, {}, { _, _ -> }, null, RecPreview(false) {})
+        }
+    }
+
+    @Config(qualifiers = "w400dp-h2400dp-xxhdpi")
     @Test fun weekend_saved() = shot("weekend_saved") {
         WeekendScreen(
             items.take(1), 4, DEFAULT_SETTINGS, now, "granted", {}, { true }, {}, {}, {}, {}, {}, "me", mapOf("me" to me, "bud" to Profile("bud", "b@c.d", "asha", "Asha R")), {}, rememberScrollState(),

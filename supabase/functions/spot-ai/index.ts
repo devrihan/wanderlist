@@ -7,6 +7,7 @@
 //   POST { action: 'geo', places: [{ q, area }] }  → { results: [{ lat, lng, approx } | null] }
 //   POST { action: 'plan', day, start, transport, from?, spots, distances? } → { plan }
 //   POST { action: 'trip', to, from?, dates, people, budget?, travel?, hotel?, style? } → { trip }
+//   POST { action: 'discover', city, group?, have } → { spots: [{ name, spot?, group, category, area, about, tag?, km? }] }
 //
 // Uses gpt-oss-120b with Groq's built-in browser search so answers (dishes, prices,
 // tickets) come from the live web; falls back to the model alone if search fails.
@@ -832,6 +833,81 @@ Reply with ONLY JSON:
   }
 }
 
+// ── discover: what's new and trending in a city ────────────────────────────
+
+const DISCOVER_GROUPS: Record<string, { what: string; category: string }> = {
+  cafes: { what: 'cafés, coffee roasters, bakeries and dessert places', category: 'cafe' },
+  eateries: { what: 'restaurants and eateries', category: 'food' },
+  dishes: { what: 'must-try local dishes and the specific place to eat each one', category: 'food' },
+  bars: { what: 'breweries, pubs and cocktail bars', category: 'food' },
+  attractions: { what: 'sights, landmarks and attractions', category: 'place' },
+  museums: { what: 'museums, art galleries and exhibitions', category: 'place' },
+  outdoors: { what: 'parks, lakes and green spaces', category: 'nature' },
+  rides: { what: 'bike-ride / road-trip destinations within about 60 km of the city', category: 'nature' },
+  markets: { what: 'markets, flea markets and unique shops', category: 'place' },
+  experiences: { what: 'experiences, events, workshops and things to do', category: 'activity' },
+}
+
+async function discover(body: Record<string, unknown>) {
+  const city = clip(body.city, 40) || 'Bengaluru'
+  const key = String(body.group ?? '')
+  const g = DISCOVER_GROUPS[key]
+  const have = (Array.isArray(body.have) ? body.have : []).slice(0, 80).map((h) => clip(h, 60)).filter(Boolean)
+  const month = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' })
+  const scope = g
+    ? g.what
+    : 'any kind of spot: new cafés, restaurants, bars, attractions, exhibitions, markets or experiences'
+  const prompt = `It is ${month}. Search the web for what is NEW or TRENDING in ${city} right now: ${scope}.
+Prefer places that opened or became popular in the last ~6 months, as covered by recent city guides and food/culture sites (e.g. Curly Tales, Nodmag, Outlook Traveller Eats, LBB, Time Out, Homegrown, District, Swiggy Dineout) or buzzing on Instagram.
+Only real places that are open now. Skip these, the user already has them: ${have.join('; ') || 'none'}.
+
+Reply with ONLY a JSON object, no prose:
+{"spots": [{
+  "name": "${key === 'dishes' ? 'the dish' : 'the place name, short, no city'}",
+  ${key === 'dishes' ? '"spot": "the place to eat it",' : ''}
+  "group": "${g ? key : `one of ${Object.keys(DISCOVER_GROUPS).join(', ')}`}",
+  "category": "one of ${CATS.join(', ')}",
+  "area": "neighbourhood${key === 'rides' ? ' / town' : ''}",
+  "about": "one lively sentence on why it's worth going, under 140 characters",
+  "tag": "2-4 words: signature dish, vibe or what it's known for"${key === 'rides' ? ',\n  "km": road km from central ' + city : ''}
+}]}
+Return up to 8 spots. Do at most 2 searches. Never invent a place.`
+
+  const raw = await groq(
+    [
+      { role: 'system', content: 'You are a well-connected local city guide. You always answer with valid JSON when asked.' },
+      { role: 'user', content: prompt },
+    ],
+    { json: true, maxTokens: 3000 },
+  )
+  const o = parseJson(clean(raw))
+  const seen = new Set(have.map((h) => h.toLowerCase()))
+  const spots = (Array.isArray(o.spots) ? o.spots : [])
+    .map((x) => x as Record<string, unknown>)
+    .map((x) => {
+      const group = g ? key : DISCOVER_GROUPS[String(x.group)] ? String(x.group) : 'experiences'
+      const cat = CATS.includes(String(x.category)) ? String(x.category) : DISCOVER_GROUPS[group].category
+      const km = Number(x.km)
+      return {
+        name: str(x.name, 70),
+        spot: group === 'dishes' ? str(x.spot, 70) : undefined,
+        group,
+        category: cat,
+        area: str(x.area, 80) ?? city,
+        about: str(x.about, 200) ?? '',
+        tag: str(x.tag, 40),
+        km: group === 'rides' && Number.isFinite(km) && km > 0 && km < 200 ? Math.round(km) : undefined,
+      }
+    })
+    .filter((x) => {
+      if (!x.name || seen.has(x.name.toLowerCase())) return false
+      seen.add(x.name.toLowerCase())
+      return true
+    })
+    .slice(0, 8)
+  return spots
+}
+
 /** Only signed-in users — the gateway alone would also accept the public anon key. */
 async function signedIn(req: Request) {
   const auth = req.headers.get('Authorization') ?? ''
@@ -854,6 +930,7 @@ Deno.serve(async (req) => {
     if (body?.action === 'geo') return json({ results: await geo(body.places) })
     if (body?.action === 'plan') return json({ plan: await plan(body) })
     if (body?.action === 'trip') return json({ trip: await trip(body) })
+    if (body?.action === 'discover') return json({ spots: await discover(body) })
     const s = body?.spot ?? {}
     const spot: Spot = { title: clip(s.title, 80), category: clip(s.category, 30), location: clip(s.location, 120), note: clip(s.note, 240) }
     if (!spot.title) return json({ error: 'Missing spot' }, 400)

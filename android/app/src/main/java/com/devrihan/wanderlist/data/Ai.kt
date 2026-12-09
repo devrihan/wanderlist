@@ -237,6 +237,10 @@ object Ai {
         return r["plan"].decode()
     }
 
+    /** New and trending spots in a city; see [Discover.refresh]. Returns the raw `spots` array. */
+    suspend fun discover(body: JsonObject): JsonElement? =
+        call(JsonObject(mapOf("action" to kotlinx.serialization.json.JsonPrimitive("discover")) + body))["spots"]
+
     suspend fun planTrip(req: TripRequest): TripPlan {
         val body = JsonCodec.encodeToJsonElement(req).jsonObject
         val r = call(JsonObject(mapOf("action" to kotlinx.serialization.json.JsonPrimitive("trip")) + body))
